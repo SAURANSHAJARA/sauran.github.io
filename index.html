@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<script>
+/* ---- self-update: newest published version is cached in this browser and opened instead of the built-in one ---- */
+var SHJ_V = 5;
+(function () {
+  var K = 'shajara-app', orig = /[?&#]orig\b/.test(location.href), c = null;
+  function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  try { c = JSON.parse(ls(K) || 'null'); } catch (e) {}
+  if (c && !(c.v >= SHJ_V)) { try { localStorage.removeItem(K); } catch (e) {} c = null; }
+  if (c && c.v > SHJ_V && c.html && !orig && !window.SHJ_SWAPPED) {
+    window.SHJ_SWAP = true; document.documentElement.style.visibility = 'hidden';
+    document.addEventListener('DOMContentLoaded', function () {
+      if (window.SHJ_SWAPPED) return; window.SHJ_SWAPPED = true; window.SHJ_SWAP = false;
+      document.open(); document.write(c.html); document.close();
+    });
+    return;
+  }
+  function banner() {
+    if (orig || document.getElementById('upd')) return;
+    var b = document.createElement('div'); b.id = 'upd';
+    b.setAttribute('style', 'position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;display:flex;gap:10px;align-items:center;background:#0f3a2e;color:#fff;padding:8px 8px 8px 16px;border-radius:24px;box-shadow:0 8px 24px #0005;font:15px "PT Sans",system-ui,sans-serif;max-width:calc(100vw - 20px)');
+    b.innerHTML = '<span>Шажаранинг янги версияси тайёр</span><button style="border:0;border-radius:18px;background:#fff;color:#0f3a2e;font:700 15px inherit;font-family:inherit;padding:8px 14px;min-height:36px">Янгилаш</button>';
+    b.querySelector('button').onclick = function () { location.reload(); };
+    document.body.appendChild(b);
+  }
+  function check() {
+    var M = {}; try { M = JSON.parse(document.getElementById('meta').textContent); } catch (e) {}
+    var u = M.app || ls('shajara-app-url'); if (!u || !window.fetch) return;
+    var q = function (x) { return fetch(u + (u.indexOf('?') < 0 ? '?' : '&') + x + 't=' + Date.now()).then(function (r) { return r.json(); }); };
+    q('').then(function (d) {
+      if (!d || !d.ok || !(d.v > SHJ_V)) return;
+      var have = 0; try { have = JSON.parse(ls(K) || '{}').v || 0; } catch (e) {}
+      if (have >= d.v) { banner(); return; }
+      return q('full=1&').then(function (f) {
+        if (!f || !f.ok || !(f.v > SHJ_V) || typeof f.html !== 'string' || f.html.indexOf('SHJ_V = ' + f.v + ';') < 0) return;
+        try { localStorage.setItem(K, JSON.stringify({v: f.v, html: f.html})); banner(); } catch (e) {}
+      });
+    }).catch(function () {});
+  }
+  setTimeout(check, 2500);
+  /* on the website (https): add home-screen icon + offline copy */
+  if (location.protocol === 'https:' && /\.github\.io$|^localhost$/.test(location.hostname)) {
+    var hd = document.head || document.documentElement;
+    [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icon-180.png'], ['icon', 'icon-192.png']].forEach(function (x) { var l = document.createElement('link'); l.rel = x[0]; l.href = x[1]; hd.appendChild(l); });
+    if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Шажара">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Шажара — Исо авлоди</title>
+<meta name="description" content="Интерактив оила шажараси (генеалогик дарахт): энг қадимги аждоддан бошлаб авлодлар ўнг томонга тармоқланади, исм босилганда фарзандлари очилади, «i» белгиси маълумот ойнасини очади. Одам номини қидириш, тармоқларни очиш-ёпиш, суриш ва катталаштириш мумкин; ҳар бир одамнинг карточкасида туғилган йили, жойи, турмуш ўртоғи ва авлод рақами бор. Қариндошлар тузатиш ёки янги одам қўшиш таклифини юборади, модератор уни текшириб тасдиқлайди. Family tree, genealogy chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Serif:wght@400;700&family=PT+Sans:wght@400;700&display=swap">
+<style>
+/* VOICE: тинч, ҳурматли, оилавий — авлодлар хотираси.
+   IDEA: анъанавий шажара варақи — илдиздан пастга тармоқланган насл-насаб.
+   PICTURE: дарахтнинг ўзи экранни тўлдиради; тармоқлар тирик, очилади ва ёпилади.
+   COLOUR and TYPE: тўқ яшил (ўсувчи дарахт) + оқ майдон + анор қизили битта урғу учун; PT Serif сарлавҳа, PT Sans матн.
+   LAYOUT: юқорида ингичка бош банд ва қидирув, остида тўлиқ кенгликдаги дарахт, ўнгда одам карточкаси. */
+:root{color-scheme:light;--bg:#f6f7f4;--panel:#ffffff;--ink:#17221e;--mute:#5c6b65;--line:#c9d3cd;--green:#14503f;--deep:#0f3a2e;--accent:#b8323a;--soft:#e8f0eb}
+@supports (color:light-dark(#000,#fff)){:root{color-scheme:light dark;--bg:light-dark(#f6f7f4,#101614);--panel:light-dark(#ffffff,#18211e);--ink:light-dark(#17221e,#e7eee9);--mute:light-dark(#5c6b65,#93a49c);--line:light-dark(#c9d3cd,#2e3b36);--green:light-dark(#14503f,#2f8b6c);--deep:light-dark(#0f3a2e,#0b231c);--accent:light-dark(#b8323a,#e0606a);--soft:light-dark(#e8f0eb,#1f2d28)}}
+@media (prefers-color-scheme:dark){@supports not (color:light-dark(#000,#fff)){:root{--bg:#101614;--panel:#18211e;--ink:#e7eee9;--mute:#93a49c;--line:#2e3b36;--green:#2f8b6c;--deep:#0b231c;--accent:#e0606a;--soft:#1f2d28}}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+@supports (height:100dvh){html,body{height:100dvh}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "PT Sans",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--deep);color:#eef5f1;flex:none;position:relative;z-index:20;box-shadow:0 2px 10px #0003}
+.bar1{display:flex;align-items:center;gap:10px;padding:8px max(2vw,10px);padding-top:max(8px,env(safe-area-inset-top))}
+.tg{flex:none;position:relative;width:42px;height:42px;border-radius:50%;border:1px solid #ffffff40;background:#ffffff14;color:#eef5f1;padding:0;-webkit-tap-highlight-color:transparent;transition:background-color .15s ease,transform .12s ease}
+.tg:hover{background:#ffffff26}.tg:active{transform:scale(.94)}.tg.on{background:#ffffff2e}
+.tgi,.tgi::before,.tgi::after{position:absolute;left:50%;width:18px;height:2px;margin-left:-9px;border-radius:2px;background:currentColor;transition:transform .28s cubic-bezier(.22,.61,.36,1),opacity .2s ease}
+.tgi{top:50%;margin-top:-1px}.tgi::before,.tgi::after{content:"";left:0;margin-left:0}.tgi::before{transform:translateY(-6px)}.tgi::after{transform:translateY(6px)}
+.tg.on .tgi{background:transparent}.tg.on .tgi::before{background:#eef5f1;transform:rotate(45deg)}.tg.on .tgi::after{background:#eef5f1;transform:rotate(-45deg)}
+.dot{position:absolute;right:-2px;top:-2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:#fff;font:700 11px/18px "PT Sans";border:2px solid var(--deep)}
+.drawer{display:grid;grid-template-rows:1fr;transition:grid-template-rows .32s cubic-bezier(.22,.61,.36,1)}
+.drawer.closed{grid-template-rows:0fr}
+.dr-in{overflow:hidden;min-height:0}
+.drawer.closed .dr-in{visibility:hidden;transition:visibility 0s .32s}
+.dr-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:0 max(2vw,10px) 10px}
+.stat{margin:0;font-size:14px;color:#b9d2c6;flex:1 1 220px}
+.brand{flex:none;cursor:default;user-select:none;-webkit-user-select:none}
+.brand h1{font:700 26px/1 "PT Serif",serif;margin:0;letter-spacing:.01em}
+.brand h1 span{color:#cfe3d8}
+@media(max-width:600px){.brand h1 span{display:block;font-size:.72em;margin-top:2px}}
+.brand p{margin:0;font-size:14px;color:#b9d2c6}
+.srch{position:relative;flex:1 1 auto;max-width:460px;margin-left:auto}
+.srch input{width:100%;height:42px;border-radius:21px;border:0;padding:0 16px 0 38px;font-size:16px;color:#17221e;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5' fill='none' stroke='%235c6b65' stroke-width='2.2'/%3E%3Cpath d='M15.5 15.5L20 20' stroke='%235c6b65' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 13px 50%}
+.res{position:absolute;top:48px;left:0;right:0;background:var(--panel);color:var(--ink);border-radius:12px;box-shadow:0 12px 32px #0005;z-index:30;max-height:60vh;overflow:auto;display:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;animation:resIn .18s cubic-bezier(.22,.61,.36,1)}
+@keyframes resIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.res button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 14px;min-height:44px;border-bottom:1px solid var(--line)}
+.res button:hover,.res button:focus{background:var(--soft)}
+.res small{color:var(--mute);display:block;font-size:13px}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.tb{height:44px;min-width:44px;padding:0 14px;border-radius:22px;border:1px solid #ffffff40;background:#ffffff14;color:#eef5f1;font-size:15px;white-space:nowrap}
+.tb{transition:background-color .15s ease,transform .12s ease;-webkit-tap-highlight-color:transparent}
+.tb:hover{background:#ffffff26}
+.tb:active{transform:scale(.95)}
+.tb.mod{background:var(--accent);border-color:var(--accent)}
+.badge{display:inline-block;min-width:22px;padding:0 6px;border-radius:11px;background:#fff;color:var(--accent);font-weight:700;font-size:13px;margin-left:6px}
+.note{font-size:13px;color:var(--mute);padding:6px max(3vw,14px);border-bottom:1px solid var(--line);background:var(--panel)}
+</style>
+<header class="top" id="top">
+  <div class="bar1">
+    <div class="brand"><h1>Шажара <span>Сауран</span></h1></div>
+    <div class="srch"><input id="q" type="search" placeholder="Исм бўйича қидириш…" autocomplete="off" aria-label="Қидириш"><div class="res" id="res"></div></div>
+    <button class="tg" id="bPanel" aria-expanded="false" aria-controls="drawer" aria-label="Панелни очиш / ёпиш" title="Панел"><span class="tgi" aria-hidden="true"></span><span class="dot" id="tgN" hidden></span></button>
+  </div>
+  <div class="drawer" id="drawer"><div class="dr-in">
+    <div class="dr-top">
+      <p id="stat" class="stat">Исо авлоди</p>
+      <div class="tools">
+        <button class="tb" id="bOpen" title="Барча тармоқларни очиш">Ҳаммасини очиш</button>
+        <button class="tb" id="bClose" title="Фақат Исони қолдириш">Йиғиш</button>
+        <button class="tb mod" id="bMod" hidden>Модератор кабинети<span class="badge" id="modN">0</span></button>
+        <button class="tb" id="bSync" title="Базадан янгилаш" aria-label="Базадан янгилаш">↻</button>
+        <button class="tb" id="bHelp">Ёрдам</button>
+      </div>
+    </div>
+    <div class="note"><span id="sync"></span> <span id="note">Исмни босинг — фарзандлари ўнг томонда очилади, яна босинг — ёпилади. «i» белгиси одам ҳақидаги маълумотни очади ва ёпади. Суриш ва ғилдирак билан катталаштириш мумкин.</span></div>
+  </div></div>
+</header>
+
+<style>
+.wrap{position:relative;flex:1 1 auto;min-height:0}
+.fabs{position:absolute;right:max(12px,env(safe-area-inset-right));top:12px;display:flex;flex-direction:column;gap:8px;z-index:15}
+.fab{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--green);font:700 22px/1 "PT Sans",sans-serif;padding:0;display:grid;place-items:center;box-shadow:0 3px 10px #0002;-webkit-tap-highlight-color:transparent;transition:background-color .15s ease,transform .12s ease}
+.fab:hover{background:var(--soft)}.fab:active{transform:scale(.92)}
+.vp{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;background:
+ radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 1.4px) 0 0/26px 26px}
+.vp.drag{cursor:grabbing}
+.stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.stage.anim{transition:transform .55s cubic-bezier(.22,.61,.36,1)}
+.stage.anim.q{transition-duration:.24s}
+.nd{transition:background-color .18s ease,border-color .18s ease,box-shadow .18s ease;-webkit-tap-highlight-color:transparent}
+.nd.ghost{pointer-events:none}
+.inf,.ct{transition:background-color .18s ease,border-color .18s ease,color .18s ease}
+.links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.links path{fill:none;stroke:var(--green);stroke-width:1.6;opacity:.55}
+.gl{position:absolute;font:700 13px "PT Sans";color:var(--mute);white-space:nowrap;width:176px;padding-left:10px}
+.nd{position:absolute;width:176px;height:48px;background:var(--panel);border:1.5px solid var(--green);border-radius:10px;padding:5px 72px 5px 11px;box-shadow:0 2px 0 var(--soft);cursor:pointer;user-select:none}
+.nd:hover{background:var(--soft)}
+.nd.root:hover{background:var(--green)}
+.nd b{display:block;font:700 15px/1.25 "PT Serif",serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-width:30px;height:24px;line-height:21px;padding:0 5px;text-align:center;border-radius:12px;border:1.5px solid var(--green);color:var(--green);font:700 12px "PT Sans";font-style:normal;background:var(--panel)}
+.nd.op .ct{background:var(--green);color:#fff}
+.inf{position:absolute;top:50%;transform:translateY(-50%);right:42px;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--mute);background:var(--panel);color:var(--mute);font:italic 700 14px/1 "PT Serif",serif;padding:0}
+.inf.solo{right:8px}
+.inf:hover,.nd.sel .inf{border-color:var(--accent);background:var(--accent);color:#fff}
+.nd.root .inf{border-color:#fff}
+.nd.root .ct{border-color:#fff}
+.nd small{display:block;font-size:12px;line-height:1.3;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nd.unk{border-style:dashed;border-color:var(--mute)}
+.nd.unk b{font-style:italic;color:var(--mute);font-weight:400}
+.nd.root{background:var(--green);color:#fff}.nd.root small{color:#d6eadf}
+.nd.sel{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
+.nd.new::before{content:"";position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+</style>
+<div class="wrap"><main class="vp" id="vp" aria-label="Шажара дарахти"><div class="stage" id="stage"><svg class="links" id="links"></svg><div id="nodes"></div></div></main>
+<div class="fabs" role="group" aria-label="Масштаб">
+  <button class="fab" id="bIn" aria-label="Катталаштириш" title="Катталаштириш">+</button>
+  <button class="fab" id="bOut" aria-label="Кичрайтириш" title="Кичрайтириш">−</button>
+  <button class="fab" id="bFit" aria-label="Сиғдириш" title="Сиғдириш — бутун дарахтни кўрсатиш"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div></div>
+
+<style>
+.card{position:fixed;left:0;top:0;width:min(340px,calc(100vw - 20px));max-height:min(70vh,560px);overflow:auto;background:var(--panel);border:1.5px solid var(--green);border-radius:14px;box-shadow:0 18px 48px #0004;z-index:40;padding:14px 18px 20px;display:none}
+.card{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;transform-origin:50% 0}
+.card.open{display:block;animation:cardIn .26s cubic-bezier(.22,.61,.36,1)}
+.card.out{display:block;pointer-events:none;animation:cardOut .18s ease forwards}
+@keyframes cardIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes cardOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(6px) scale(.98)}}
+@keyframes cardInM{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+@keyframes cardOutM{from{opacity:1;transform:none}to{opacity:0;transform:translateY(40px)}}
+.btn,.chips button,.lk,.x,.tabs button,.res button{transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .12s ease;-webkit-tap-highlight-color:transparent}
+.btn:active,.chips button:active,.x:active{transform:scale(.97)}
+.x{position:absolute;right:12px;top:12px;width:44px;height:44px;border-radius:50%;border:0;background:var(--soft);font-size:22px}
+.card h2{font:700 26px/1.1 "PT Serif",serif;margin:6px 50px 4px 0;text-wrap:balance}
+.card .al{color:var(--mute);margin:0 0 10px}
+.gen{display:inline-block;background:var(--green);color:#fff;border-radius:12px;padding:2px 10px;font-size:13px;font-weight:700}
+.kv{display:grid;grid-template-columns:8em minmax(0,1fr);gap:5px 10px;margin:12px 0;font-size:15px}
+.kv dt{color:var(--mute)}.kv dd{margin:0}
+.lk{border:0;background:none;padding:0;color:var(--green);text-decoration:underline;text-underline-offset:3px;font-weight:700;text-align:left}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.chips button{border:1px solid var(--line);background:var(--soft);border-radius:16px;padding:4px 11px;min-height:34px;font-size:14px}
+.path{font-size:14px;color:var(--mute);line-height:1.9}
+.path button{font-size:14px;font-weight:400}
+.h3{font:700 13px "PT Sans";color:var(--mute);margin:18px 0 4px}
+.acts{display:grid;gap:8px;margin-top:16px}
+.btn{min-height:44px;border-radius:10px;border:1.5px solid var(--green);background:var(--green);color:#fff;font-weight:700;padding:0 16px}
+.btn.o{background:none;color:var(--green)}
+.btn.r{background:none;border-color:var(--accent);color:var(--accent)}
+.src{margin-top:16px;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:10px}
+/* compact info card: header with × always visible, body fits one screen */
+.card{padding:0;overflow:hidden;width:min(380px,calc(100vw - 20px));max-height:min(80vh,640px);flex-direction:column}
+.card.open,.card.out{display:flex}
+.card .ch{flex:none;position:relative;padding:12px 60px 10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.card .ch .x{position:absolute;right:10px;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;border:0;background:var(--soft);font-size:24px;line-height:1;color:var(--ink);display:grid;place-items:center;padding:0}
+.card .cht{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;color:var(--mute)}
+.card .gen{padding:1px 9px;font-size:12px}
+.card h2{font:700 22px/1.15 "PT Serif",serif;margin:3px 0 0;text-wrap:balance;overflow-wrap:anywhere}
+.card .al{margin:1px 0 0;font-size:13px}
+.card .cb{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px 16px 12px}
+.card .kv{grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:0 0 4px;font-size:14px;line-height:1.35}
+.card .h3{margin:9px 0 3px;font-size:12px}
+.card .chips{gap:4px;margin:0}
+.card .chips button{min-height:30px;padding:2px 9px;font-size:13px;border-radius:15px}
+.card .path{font-size:13px;line-height:1.55}
+.card .path button{font-size:13px}
+.card .acts{grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.card .acts .btn{min-height:40px;padding:0 8px;font-size:14px;line-height:1.15}
+.card .acts .btn.r{grid-column:1 / -1;min-height:36px}
+.card .src{margin-top:8px;padding-top:6px;font-size:12px}
+@media(max-width:600px){.card{left:8px!important;top:auto!important;bottom:max(8px,env(safe-area-inset-bottom));right:8px;width:auto;max-height:78vh;max-height:78dvh}.brand h1{font-size:22px}.note{font-size:12px}.card.open{animation-name:cardInM}.card.out{animation-name:cardOutM}}
+</style>
+<aside class="card" id="card" aria-live="polite"></aside>
+
+<style>
+.ov{position:fixed;inset:0;background:#0007;display:none;place-items:center;z-index:60;padding:14px}
+.ov.open{display:grid;animation:ovIn .2s ease}
+.ov.out{display:grid;pointer-events:none;animation:ovOut .18s ease forwards}
+.ov.open .dlg{animation:dlgIn .28s cubic-bezier(.22,.61,.36,1)}
+.ov.out .dlg{animation:dlgOut .18s ease forwards}
+.dlg{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+@keyframes ovIn{from{opacity:0}to{opacity:1}}@keyframes ovOut{from{opacity:1}to{opacity:0}}
+@keyframes dlgIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes dlgOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(8px) scale(.98)}}
+.dlg{background:var(--panel);border-radius:16px;width:min(560px,100%);max-height:92vh;overflow:auto;padding:22px;position:relative}
+.dlg.wide{width:min(860px,100%)}
+.dlg h3{font:700 24px/1.1 "PT Serif",serif;margin:0 50px 6px 0}
+.dlg p.s{color:var(--mute);margin:0 0 14px;font-size:15px}
+.f{display:grid;gap:4px;margin-bottom:12px}
+.f label{font-size:14px;font-weight:700}
+.f input,.f textarea{border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:var(--bg);min-height:44px}
+.f textarea{min-height:74px;resize:vertical}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+@media(max-width:600px){.row2{grid-template-columns:minmax(0,1fr)}}
+.msg{padding:10px 12px;border-radius:10px;background:var(--soft);font-size:15px;margin:10px 0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px}
+.tabs button{min-height:40px;border-radius:20px;border:1.5px solid var(--line);background:none;padding:0 14px}
+.tabs button.on{background:var(--green);border-color:var(--green);color:#fff}
+.sg{border:1.5px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.sg h4{margin:0 0 4px;font:700 18px "PT Serif",serif}
+.sg .meta{font-size:13px;color:var(--mute);margin-bottom:10px}
+.cmp{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:10px}
+.cmp td,.cmp th{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:middle}
+.cmp th{font-size:13px;color:var(--mute);font-weight:400}
+.cmp input{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg);font-size:16px}
+.cmp .old{color:var(--mute)}
+.cmp .chg input{border-color:var(--accent)}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--deep);color:#fff;padding:12px 18px;border-radius:12px;z-index:80;display:none;max-width:90vw;animation:toastIn .28s cubic-bezier(.22,.61,.36,1)}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+</style>
+<div class="ov" id="ov"><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast"></div>
+
+<script type="application/json" id="meta">{"v": 2, "date": "07.12.2026", "api": "https://script.google.com/macros/s/AKfycbxKGE7d0tkMWigMiC1I4jLUx3vmubh2fJ4whTTZgLDlCkm3I_9o2958fzRsHlxd9Sqc/exec"}</script>
+<script type="application/json" id="data">[{"name":"Исо","id":"p0","gen":1},{"name":"Матбоки","id":"p1","gen":2,"parent":"p0"},{"name":"Курбон","id":"p2","gen":3,"parent":"p1"},{"name":"Нор","id":"p3","gen":4,"parent":"p2"},{"name":"Мамат","id":"p4","gen":5,"parent":"p3"},{"name":"Абиш","id":"p5","gen":6,"parent":"p4"},{"name":"Холтой","id":"p6","gen":6,"parent":"p4"},{"name":"Мербон","id":"p7","gen":6,"parent":"p4"},{"name":"Аймат","id":"p8","gen":5,"parent":"p3"},{"spouse":"Мербон Маматовна","name":"Мамадали","src":"Мамадали - (Мербон Маматовна)","id":"p9","gen":6,"parent":"p8"},{"name":"Собир","spouse":"Рахима","place":"Саурон","note":"Сауронда туришади","src":"Собир - (Рахима) Сауронда туришади","id":"p10","gen":6,"parent":"p8"},{"name":"Хакимжон","id":"p11","gen":7,"parent":"p10"},{"name":"Фотима","id":"p12","gen":7,"parent":"p10"},{"name":"Боймат","birth":"18??","spouse":"Оякиз","src":"Боймат (18 - (Оякиз)","id":"p13","gen":4,"parent":"p2"},{"name":"Амат","birth":"18??","note":"2 марта уйланган","src":"Амат (18  ) (2 уйланган)","id":"p14","gen":5,"parent":"p13"},{"name":"Қиз","wife":"1","unknown":true,"src":"Киз (1)","id":"p15","gen":6,"parent":"p14"},{"name":"Фотима","wife":"1","src":"Фотима (1)","id":"p16","gen":6,"parent":"p14"},{"name":"Зухра","wife":"1","spouse":"Кодир Сапарович","src":"Зухра - (1) - (Кодир Сапарович)","id":"p17","gen":6,"parent":"p14","spouseId":"p32"},{"name":"Қиз","wife":"1","unknown":true,"src":"Киз (1)","id":"p18","gen":6,"parent":"p14"},{"name":"Хотира","wife":"2","birth":"1910","spouse":"Абдурасул","src":"Хотира -(2) (1910) (Абдурасул)","id":"p19","gen":6,"parent":"p14","spouseId":"p220"},{"name":"Унсиной","wife":"2","src":"Унсиной (2)","id":"p20","gen":6,"parent":"p14"},{"name":"Эркин","id":"p21","gen":7,"parent":"p20"},{"unknown":true,"id":"p22","gen":8,"parent":"p21"},{"unknown":true,"id":"p23","gen":8,"parent":"p21"},{"unknown":true,"id":"p24","gen":8,"parent":"p21"},{"name":"Озода","id":"p25","gen":7,"parent":"p20"},{"name":"Обод","id":"p26","gen":8,"parent":"p25"},{"name":"Минавар","id":"p27","gen":8,"parent":"p25"},{"name":"Зулхумор","id":"p28","gen":8,"parent":"p25"},{"unknown":true,"id":"p29","gen":8,"parent":"p25"},{"unknown":true,"id":"p30","gen":8,"parent":"p25"},{"name":"Сапар","id":"p31","gen":5,"parent":"p13"},{"name":"Кодир","id":"p32","gen":6,"parent":"p31","spouseId":"p17"},{"name":"Кумри","id":"p33","gen":7,"parent":"p32"},{"unknown":true,"id":"p34","gen":7,"parent":"p32"},{"name":"Арбашин","id":"p35","gen":6,"parent":"p31"},{"name":"Хайринсо","id":"p36","gen":7,"parent":"p35"},{"name":"Зебиш","id":"p37","gen":7,"parent":"p35"},{"name":"Хикматилло","id":"p38","gen":8,"parent":"p37"},{"name":"Аваз","id":"p39","gen":7,"parent":"p35"},{"unknown":true,"id":"p40","gen":7,"parent":"p35"},{"spouse":"Абдусаттор","name":"Сара","birth":"1910","src":"Сара (1910)- (Абдусаттор)","id":"p41","gen":6,"parent":"p31"},{"name":"Абу Толиб","birth":"1938","note":"2 марта уйланган","src":"Абу Толиб (1938) (2 уйланган)","id":"p42","gen":7,"parent":"p41"},{"name":"Гули","id":"p43","gen":8,"parent":"p42"},{"name":"Насиба","id":"p44","gen":8,"parent":"p42"},{"name":"Али","id":"p45","gen":8,"parent":"p42"},{"unknown":true,"id":"p46","gen":9,"parent":"p45"},{"unknown":true,"id":"p47","gen":9,"parent":"p45"},{"unknown":true,"id":"p48","gen":9,"parent":"p45"},{"name":"Шохида","id":"p49","gen":8,"parent":"p42"},{"name":"Умида","id":"p50","gen":8,"parent":"p42"},{"name":"Рахматулло","id":"p51","gen":8,"parent":"p42"},{"name":"Мадина","wife":"2","src":"Мадина (2)","id":"p52","gen":8,"parent":"p42"},{"name":"Қиз","wife":"2","unknown":true,"src":"Киз (2)","id":"p53","gen":8,"parent":"p42"},{"name":"Хосият","birth":"1942","id":"p54","gen":7,"parent":"p41"},{"spouse":"Сайёра Ганиевна","name":"Саидахмад","birth":"1964","src":"Саидахмад (1964) -(Сайёра Ганиевна)","id":"p55","gen":8,"parent":"p54","spouseId":"p168"},{"name":"Севара","id":"p56","gen":9,"parent":"p55"},{"name":"Саидамир","id":"p57","gen":9,"parent":"p55"},{"name":"Сиадахрор","id":"p58","gen":9,"parent":"p55"},{"name":"Махбуба","birth":"1966","id":"p59","gen":8,"parent":"p54"},{"unknown":true,"id":"p60","gen":9,"parent":"p59"},{"unknown":true,"id":"p61","gen":9,"parent":"p59"},{"unknown":true,"id":"p62","gen":9,"parent":"p59"},{"name":"Гулнора","birth":"1969","id":"p63","gen":8,"parent":"p54"},{"unknown":true,"id":"p64","gen":9,"parent":"p63"},{"unknown":true,"id":"p65","gen":9,"parent":"p63"},{"unknown":true,"id":"p66","gen":9,"parent":"p63"},{"name":"Мухамаджон","birth":"1971","id":"p67","gen":8,"parent":"p54"},{"name":"Жасур","id":"p68","gen":9,"parent":"p67"},{"name":"Нурсултон","id":"p69","gen":9,"parent":"p67"},{"name":"Иброхим","birth":"1973","id":"p70","gen":8,"parent":"p54"},{"unknown":true,"id":"p71","gen":9,"parent":"p70"},{"unknown":true,"id":"p72","gen":9,"parent":"p70"},{"unknown":true,"id":"p73","gen":9,"parent":"p70"},{"name":"Косим","birth":"1946","id":"p74","gen":7,"parent":"p41"},{"name":"Шоира","id":"p75","gen":8,"parent":"p74"},{"name":"Максуд","birth":"1976","id":"p76","gen":8,"parent":"p74"},{"name":"Зулфия","id":"p77","gen":8,"parent":"p74"},{"name":"Қиз","unknown":true,"src":"Киз","id":"p78","gen":8,"parent":"p74"},{"name":"Рустам","birth":"19??","id":"p79","gen":7,"parent":"p41"},{"spouse":"Зиёвиддин","name":"Зулайхо","birth":"1958","src":"Зулайхо (1958) - (Зиёвиддин)","id":"p80","gen":7,"parent":"p41"},{"name":"Зафар","id":"p81","gen":8,"parent":"p80"},{"name":"Қиз","unknown":true,"src":"Киз","id":"p82","gen":8,"parent":"p80"},{"name":"Сирожиддин","id":"p83","gen":8,"parent":"p80"},{"name":"Манзура","id":"p84","gen":6,"parent":"p31"},{"name":"Абдулло","alias":"Абдувахоб","src":"Абдулло (Абдувахоб)","id":"p85","gen":7,"parent":"p84"},{"name":"Абдукаххор","id":"p86","gen":7,"parent":"p84"},{"name":"Малика","id":"p87","gen":7,"parent":"p84"},{"name":"Холик","id":"p88","gen":6,"parent":"p31"},{"name":"Бахтиёр","id":"p89","gen":7,"parent":"p88"},{"name":"Бибисара","id":"p90","gen":7,"parent":"p88"},{"name":"Гулнора","id":"p91","gen":7,"parent":"p88"},{"name":"Абдусамад","id":"p92","gen":7,"parent":"p88"},{"name":"Абдусодик","id":"p93","gen":7,"parent":"p88"},{"unknown":true,"id":"p94","gen":7,"parent":"p88"},{"spouse":"Хожар","name":"Махмуд","birth":"1870","src":"Махмуд (1870) - (Хожар)","id":"p95","gen":5,"parent":"p13"},{"name":"Абдурахмон","birth":"1902","spouse":"Рукия (1903)","note":"Рафиқаси Рукия — Шарбоннинг қизи, отаси Рамат","src":"Абдурахмон (1902) - (Рукия 1903) Шарбон кизи - дадаси Рамат)","id":"p96","gen":6,"parent":"p95","spouseId":"p376"},{"name":"Гани","birth":"1921","spouse":"Робия (1923), Ирисмат қизи","src":"Гани (1921)- (Робия (1923) Ирисмат кизи)","id":"p97","gen":7,"parent":"p96","spouseId":"p434"},{"name":"Ахмаджон","birth":"1945","id":"p98","gen":8,"parent":"p97"},{"name":"Орифжон","birth":"1973","id":"p99","gen":9,"parent":"p98"},{"name":"Окилжон","birth":"2000","id":"p100","gen":10,"parent":"p99"},{"name":"Абдурахмон","birth":"2004","id":"p101","gen":10,"parent":"p99"},{"name":"Файзирахмон","birth":"2006","id":"p102","gen":10,"parent":"p99"},{"name":"Одилжон","birth":"1976","id":"p103","gen":9,"parent":"p98"},{"name":"Малика","birth":"2002","id":"p104","gen":10,"parent":"p103"},{"name":"Элёр","birth":"2003","id":"p105","gen":10,"parent":"p103"},{"name":"Окилжон","birth":"1979","id":"p106","gen":9,"parent":"p98"},{"name":"Музаффар","birth":"1980","id":"p107","gen":9,"parent":"p98"},{"name":"Комила","birth":"2006","id":"p108","gen":10,"parent":"p107"},{"name":"Бехзод","birth":"2008","id":"p109","gen":10,"parent":"p107"},{"name":"Камола","birth":"1983","id":"p110","gen":9,"parent":"p98"},{"name":"Рахимжон","birth":"1947","id":"p111","gen":8,"parent":"p97"},{"name":"Мухаббат","birth":"1949","id":"p112","gen":8,"parent":"p97"},{"name":"Феруза","birth":"1969","id":"p113","gen":9,"parent":"p112"},{"name":"Юлдуз","id":"p114","gen":10,"parent":"p113"},{"name":"Саида","id":"p115","gen":10,"parent":"p113"},{"name":"Сетора","id":"p116","gen":10,"parent":"p113"},{"name":"Ёкуб","id":"p117","gen":10,"parent":"p113"},{"name":"Рустам","birth":"1971","id":"p118","gen":9,"parent":"p112"},{"name":"Робия-Бону","id":"p119","gen":10,"parent":"p118"},{"name":"Азиза-Бону","id":"p120","gen":10,"parent":"p118"},{"name":"Диёр","id":"p121","gen":10,"parent":"p118"},{"name":"Абдувахоб","id":"p122","gen":10,"parent":"p118"},{"name":"Дилдора","birth":"1975","id":"p123","gen":9,"parent":"p112"},{"name":"Зиёда","id":"p124","gen":10,"parent":"p123"},{"name":"Ўғил","unknown":true,"src":"У","id":"p125","gen":10,"parent":"p123"},{"name":"Саидаъло","id":"p126","gen":10,"parent":"p123"},{"name":"Толибжон","birth":"1951","id":"p127","gen":8,"parent":"p97","spouseId":"p305"},{"name":"Азиз","birth":"1978","spouse":"Юлдуз Абдукаюмовна","src":"Азиз (1978) - (Юлдуз Абдукаюмовна (Тоир))","id":"p128","gen":9,"parent":"p127","spouseId":"p222"},{"name":"Лазиз","birth":"1999","id":"p129","gen":10,"parent":"p128"},{"name":"Сарвиноз","birth":"2002","id":"p130","gen":10,"parent":"p128"},{"name":"Азимжон","birth":"2006","id":"p131","gen":10,"parent":"p128"},{"name":"Фаррух","birth":"1980","id":"p132","gen":9,"parent":"p127"},{"name":"Шахзод","birth":"2003","id":"p133","gen":10,"parent":"p132"},{"name":"Шохсанам","birth":"2005","id":"p134","gen":10,"parent":"p132"},{"name":"Дониёр","birth":"1982","id":"p135","gen":9,"parent":"p127"},{"name":"Диёра","birth":"2008","id":"p136","gen":10,"parent":"p135"},{"name":"Шахрух","birth":"1989","id":"p137","gen":9,"parent":"p127"},{"name":"Матлуба","birth":"1955","id":"p138","gen":8,"parent":"p97"},{"name":"Отажон","birth":"1981","id":"p139","gen":9,"parent":"p138"},{"name":"Хонзода","id":"p140","gen":10,"parent":"p139"},{"name":"Шахзода","id":"p141","gen":10,"parent":"p139"},{"name":"Нурбек","id":"p142","gen":10,"parent":"p139"},{"name":"Ўғил","birth":"2009","unknown":true,"id":"p143","gen":10,"parent":"p139"},{"name":"Нилуфар","id":"p144","gen":9,"parent":"p138"},{"name":"Санжар","id":"p145","gen":10,"parent":"p144"},{"name":"Самир","id":"p146","gen":10,"parent":"p144"},{"name":"Саодат","id":"p147","gen":9,"parent":"p138"},{"birth":"2007","unknown":true,"src":"2007","id":"p148","gen":10,"parent":"p147"},{"name":"Саида","id":"p149","gen":9,"parent":"p138"},{"name":"Мехринсо","birth":"1958","id":"p150","gen":8,"parent":"p97"},{"name":"Даврон","birth":"1982","id":"p151","gen":9,"parent":"p150"},{"name":"Райхона","birth":"2007","id":"p152","gen":10,"parent":"p151"},{"name":"Гавхар","birth":"2008","id":"p153","gen":10,"parent":"p151"},{"name":"Алишер","birth":"1983","id":"p154","gen":9,"parent":"p150"},{"name":"Наргиза","birth":"1988","id":"p155","gen":9,"parent":"p150"},{"name":"Ўғил","birth":"2009","unknown":true,"id":"p156","gen":10,"parent":"p155"},{"name":"Муминжон","birth":"1960","id":"p157","gen":8,"parent":"p97"},{"name":"Нодир","birth":"1985","id":"p158","gen":9,"parent":"p157"},{"name":"Бобир","birth":"1988","id":"p159","gen":9,"parent":"p157"},{"name":"Адолат","birth":"1990","id":"p160","gen":9,"parent":"p157"},{"name":"Зохида","birth":"1962","id":"p161","gen":8,"parent":"p97"},{"name":"Шохида","birth":"1988","id":"p162","gen":9,"parent":"p161"},{"name":"Шахло","birth":"1990","id":"p163","gen":9,"parent":"p161"},{"name":"Гулчехра","id":"p164","gen":9,"parent":"p161"},{"name":"Акмал","id":"p165","gen":9,"parent":"p161"},{"name":"Онажон","birth":"1966","id":"p166","gen":8,"parent":"p97"},{"name":"Умида","id":"p167","gen":9,"parent":"p166"},{"name":"Сайёра","birth":"1969","id":"p168","gen":8,"parent":"p97","spouseId":"p55"},{"name":"Севара","birth":"1990","id":"p169","gen":9,"parent":"p168"},{"name":"Саидамир","id":"p170","gen":9,"parent":"p168"},{"name":"Саидахрор","id":"p171","gen":9,"parent":"p168"},{"name":"Болташ","birth":"1929","id":"p172","gen":7,"parent":"p96"},{"name":"Баходир","birth":"1949","id":"p173","gen":8,"parent":"p172"},{"name":"Наргиза","birth":"1973","id":"p174","gen":9,"parent":"p173"},{"name":"Дилфуза","birth":"1975","id":"p175","gen":9,"parent":"p173"},{"name":"Умида","birth":"1977","id":"p176","gen":9,"parent":"p173"},{"name":"Саидазим","birth":"19??","id":"p177","gen":9,"parent":"p173"},{"unknown":true,"id":"p178","gen":10,"parent":"p177"},{"unknown":true,"id":"p179","gen":10,"parent":"p177"},{"name":"Нигора","id":"p180","gen":8,"parent":"p172"},{"name":"Нилуфар","id":"p181","gen":9,"parent":"p180"},{"name":"Хасан","id":"p182","gen":9,"parent":"p180"},{"name":"Хусан","id":"p183","gen":9,"parent":"p180"},{"name":"Рахимжон","id":"p184","gen":9,"parent":"p180"},{"spouse":"Мамлакат Абдурасуловна","name":"Уринбосар","birth":"1936","src":"Уринбосар (1936) - (Мамлакат Абдурасуловна)","id":"p185","gen":7,"parent":"p96","spouseId":"p248"},{"name":"Олимжон","birth":"1961","id":"p186","gen":8,"parent":"p185"},{"name":"Аяжон","birth":"1984","id":"p187","gen":9,"parent":"p186"},{"name":"Абдулло","birth":"1987","id":"p188","gen":9,"parent":"p186"},{"name":"Аяжон","birth":"1964","id":"p189","gen":8,"parent":"p185"},{"name":"Валихон","birth":"1939","alias":"Василий","src":"Валихон (1939)(Василий)","id":"p190","gen":7,"parent":"p96"},{"name":"Зокир","birth":"1966","id":"p191","gen":8,"parent":"p190"},{"name":"Элдор","id":"p192","gen":9,"parent":"p191"},{"name":"Ёдгора","id":"p193","gen":9,"parent":"p191"},{"name":"Насиба","birth":"196?","id":"p194","gen":8,"parent":"p190"},{"unknown":true,"id":"p195","gen":9,"parent":"p194"},{"unknown":true,"id":"p196","gen":9,"parent":"p194"},{"unknown":true,"id":"p197","gen":9,"parent":"p194"},{"unknown":true,"id":"p198","gen":9,"parent":"p194"},{"name":"Нозира","birth":"1969","id":"p199","gen":8,"parent":"p190"},{"unknown":true,"id":"p200","gen":9,"parent":"p199"},{"unknown":true,"id":"p201","gen":9,"parent":"p199"},{"unknown":true,"id":"p202","gen":9,"parent":"p199"},{"name":"Дадажон","birth":"1971","id":"p203","gen":8,"parent":"p190"},{"name":"Бобомурод","id":"p204","gen":9,"parent":"p203"},{"unknown":true,"id":"p205","gen":9,"parent":"p203"},{"unknown":true,"id":"p206","gen":9,"parent":"p203"},{"name":"Гулбахор","birth":"1973","id":"p207","gen":8,"parent":"p190"},{"unknown":true,"id":"p208","gen":9,"parent":"p207"},{"unknown":true,"id":"p209","gen":9,"parent":"p207"},{"name":"Гулчехра","birth":"1976","id":"p210","gen":8,"parent":"p190"},{"unknown":true,"id":"p211","gen":9,"parent":"p210"},{"unknown":true,"id":"p212","gen":9,"parent":"p210"},{"name":"Ботир","birth":"1978","id":"p213","gen":8,"parent":"p190"},{"unknown":true,"id":"p214","gen":9,"parent":"p213"},{"unknown":true,"id":"p215","gen":9,"parent":"p213"},{"name":"Ойбек","id":"p216","gen":8,"parent":"p190"},{"unknown":true,"id":"p217","gen":9,"parent":"p216"},{"unknown":true,"id":"p218","gen":9,"parent":"p216"},{"name":"Набихон","birth":"1941","alias":"Валерий","src":"Набихон (1941)(Валерий)","id":"p219","gen":7,"parent":"p96"},{"name":"Абдурасул","birth":"1906","id":"p220","gen":6,"parent":"p95","spouseId":"p19"},{"name":"Абдукаюм","alias":"Тоир","birth":"1954","spouse":"Озода Каримжоновна","src":"Абдукаюм (1954) (Тоир) - (Озода Каримжоновна)","id":"p221","gen":7,"parent":"p220","spouseId":"p280"},{"spouse":"Азиз Толибжонович","name":"Юлдуз","src":"Юлдуз - (Азиз Толибжонович)","id":"p222","gen":8,"parent":"p221","spouseId":"p128"},{"name":"Жахонгир","id":"p223","gen":8,"parent":"p221"},{"name":"Жавохир","id":"p224","gen":9,"parent":"p223"},{"name":"Самандар","id":"p225","gen":9,"parent":"p223"},{"name":"Жасур","id":"p226","gen":8,"parent":"p221"},{"name":"Фарзона","id":"p227","gen":9,"parent":"p226"},{"name":"Жамшид","id":"p228","gen":8,"parent":"p221"},{"name":"Хуйринса","birth":"1934","id":"p229","gen":7,"parent":"p220"},{"name":"Каримжон","birth":"1955","id":"p230","gen":8,"parent":"p229"},{"name":"Махмуджон","birth":"1981","id":"p231","gen":9,"parent":"p230"},{"name":"Дилдора","birth":"1984","id":"p232","gen":9,"parent":"p230"},{"name":"Нафиса","birth":"1958","id":"p233","gen":8,"parent":"p229"},{"name":"Маъмуржон","birth":"1983","id":"p234","gen":9,"parent":"p233"},{"name":"Мухаммадали","birth":"1984","id":"p235","gen":9,"parent":"p233"},{"name":"Саидисломбек","birth":"1993","id":"p236","gen":9,"parent":"p233"},{"name":"Абдусаттор","birth":"1936","spouse":"Мукаддас","src":"Абдусаттор (1936) (Мукаддас)","id":"p237","gen":7,"parent":"p220","spouseId":"p310"},{"name":"Рустам","birth":"1968","id":"p238","gen":8,"parent":"p237"},{"name":"Достон","id":"p239","gen":9,"parent":"p238"},{"name":"Даврон","id":"p240","gen":9,"parent":"p238"},{"name":"Алишер","birth":"1971","id":"p241","gen":8,"parent":"p237"},{"name":"Диёра","id":"p242","gen":9,"parent":"p241"},{"name":"Суннат","id":"p243","gen":9,"parent":"p241"},{"name":"Хилола","birth":"197?","id":"p244","gen":8,"parent":"p237"},{"name":"Тимур","id":"p245","gen":9,"parent":"p244"},{"unknown":true,"id":"p246","gen":9,"parent":"p244"},{"name":"Зилола","birth":"19??","id":"p247","gen":8,"parent":"p237"},{"spouse":"Уринбосар Абдурахмонович","name":"Мамлакат","birth":"1941","src":"Мамлакат (1941) - (Уринбосар Абдурахмонович)","id":"p248","gen":7,"parent":"p220","spouseId":"p185"},{"name":"Абдунаби","birth":"1946","id":"p249","gen":7,"parent":"p220"},{"name":"Зулфия","id":"p250","gen":8,"parent":"p249"},{"name":"Абдурасул","id":"p251","gen":8,"parent":"p249"},{"name":"Тошкентбой","birth":"1950","id":"p252","gen":7,"parent":"p220"},{"name":"Шухрат","birth":"1973","id":"p253","gen":8,"parent":"p252"},{"name":"Шавкат","id":"p254","gen":8,"parent":"p252"},{"name":"Шойра","id":"p255","gen":8,"parent":"p252"},{"name":"Гайрат","id":"p256","gen":8,"parent":"p252"},{"name":"Шахноза","id":"p257","gen":8,"parent":"p252"},{"name":"Фотима","birth":"1952","id":"p258","gen":7,"parent":"p220"},{"name":"Иброхим","id":"p259","gen":8,"parent":"p258"},{"name":"Доно","id":"p260","gen":8,"parent":"p258"},{"name":"Дилрабо","id":"p261","gen":8,"parent":"p258"},{"name":"Зоир","id":"p262","gen":8,"parent":"p258"},{"name":"Зухра","birth":"1952","id":"p263","gen":7,"parent":"p220"},{"name":"Ирода","id":"p264","gen":8,"parent":"p263"},{"name":"Хасан","id":"p265","gen":8,"parent":"p263"},{"name":"Хусан","id":"p266","gen":8,"parent":"p263"},{"name":"Тохир","id":"p267","gen":8,"parent":"p263"},{"name":"Анвар","id":"p268","gen":8,"parent":"p263"},{"name":"Умуш","birth":"1910","id":"p269","gen":6,"parent":"p95"},{"name":"Раимжон","birth":"1930","id":"p270","gen":7,"parent":"p269"},{"name":"Гульнора","birth":"1958","id":"p271","gen":8,"parent":"p270"},{"name":"Сайёра","birth":"1960","id":"p272","gen":8,"parent":"p270"},{"name":"Комилжон","birth":"1962","id":"p273","gen":8,"parent":"p270"},{"name":"Дадажон","birth":"1964","id":"p274","gen":8,"parent":"p270"},{"name":"Дильноза","birth":"1966","id":"p275","gen":8,"parent":"p270"},{"name":"Лола","birth":"1968","id":"p276","gen":8,"parent":"p270"},{"name":"Шахло","birth":"1970","id":"p277","gen":8,"parent":"p270"},{"name":"Каримжон","birth":"1933","id":"p278","gen":7,"parent":"p269"},{"name":"Шокир","birth":"1954","id":"p279","gen":8,"parent":"p278"},{"spouse":"Абдукаюм Абдурасул","name":"Озода","birth":"1957","src":"Озода 1957 - (Абдукаюм Абдурасул)","id":"p280","gen":8,"parent":"p278","spouseId":"p221"},{"name":"Зокир","birth":"1960","id":"p281","gen":8,"parent":"p278"},{"name":"Гофир","birth":"1962","id":"p282","gen":8,"parent":"p278"},{"name":"Максуда","birth":"1966","id":"p283","gen":8,"parent":"p278"},{"name":"Малика","birth":"1970","id":"p284","gen":8,"parent":"p278"},{"name":"Хакимжон","birth":"1938","id":"p285","gen":7,"parent":"p269"},{"name":"Собир","birth":"1962","id":"p286","gen":8,"parent":"p285"},{"name":"Гулчехра","birth":"1964","id":"p287","gen":8,"parent":"p285"},{"name":"Феруза","birth":"1966","id":"p288","gen":8,"parent":"p285"},{"name":"Дилфуза","birth":"1968","id":"p289","gen":8,"parent":"p285"},{"name":"Равшанбек","birth":"1972","id":"p290","gen":8,"parent":"p285"},{"name":"Шахноза","birth":"1977","id":"p291","gen":8,"parent":"p285"},{"name":"Рахимжон","birth":"1944","alias":"Алтай","src":"Рахимжон (Алтай) (1944)","id":"p292","gen":7,"parent":"p269"},{"name":"Маъмура","birth":"1970","id":"p293","gen":8,"parent":"p292"},{"name":"Мухайё","birth":"1971","id":"p294","gen":8,"parent":"p292"},{"name":"Акром","birth":"1973","id":"p295","gen":8,"parent":"p292"},{"name":"Акмал","birth":"1976","id":"p296","gen":8,"parent":"p292"},{"name":"Алижон","birth":"1983","id":"p297","gen":8,"parent":"p292"},{"name":"Клара","birth":"1947","id":"p298","gen":7,"parent":"p269"},{"name":"Нилуфар","birth":"1973","id":"p299","gen":8,"parent":"p298"},{"name":"Гавхар","birth":"1974","id":"p300","gen":8,"parent":"p298"},{"name":"Хуррам","birth":"1980","id":"p301","gen":8,"parent":"p298"},{"name":"Амин","birth":"1950","id":"p302","gen":7,"parent":"p269"},{"name":"Эркин","birth":"1976","id":"p303","gen":8,"parent":"p302"},{"name":"Дилрабо","birth":"1979","id":"p304","gen":8,"parent":"p302"},{"spouse":"Толибжон Ганиевич","name":"Дилбар","birth":"1954","src":"Дилбар (1954)- (Толибжон Ганиевич)","id":"p305","gen":7,"parent":"p269","spouseId":"p127"},{"name":"Хаваш","birth":"1922","id":"p306","gen":6,"parent":"p95"},{"name":"Аскар","birth":"1945","id":"p307","gen":7,"parent":"p306"},{"name":"Руслан","birth":"1971","id":"p308","gen":8,"parent":"p307"},{"name":"Мунира","birth":"1973","id":"p309","gen":8,"parent":"p307"},{"spouse":"Абдусаттор Абдурасулович","name":"Мукаддас","birth":"1948","src":"Мукаддас (1948) - (Абдусаттор Абдурасулович)","id":"p310","gen":7,"parent":"p306","spouseId":"p237"},{"name":"Акбар","birth":"1950","id":"p311","gen":7,"parent":"p306"},{"name":"Равшан","birth":"1972","id":"p312","gen":8,"parent":"p311"},{"unknown":true,"id":"p313","gen":9,"parent":"p312"},{"unknown":true,"id":"p314","gen":9,"parent":"p312"},{"unknown":true,"id":"p315","gen":9,"parent":"p312"},{"name":"Илхом","birth":"1974","id":"p316","gen":8,"parent":"p311"},{"unknown":true,"id":"p317","gen":9,"parent":"p316"},{"unknown":true,"id":"p318","gen":9,"parent":"p316"},{"name":"Бахтиёр","id":"p319","gen":8,"parent":"p311"},{"unknown":true,"id":"p320","gen":9,"parent":"p319"},{"unknown":true,"id":"p321","gen":9,"parent":"p319"},{"name":"Али-Аскар","id":"p322","gen":8,"parent":"p311"},{"unknown":true,"id":"p323","gen":9,"parent":"p322"},{"unknown":true,"id":"p324","gen":9,"parent":"p322"},{"name":"Минаввар","birth":"1952","id":"p325","gen":7,"parent":"p306"},{"name":"Зокир","id":"p326","gen":8,"parent":"p325"},{"unknown":true,"id":"p327","gen":8,"parent":"p325"},{"name":"Назира","birth":"195?","id":"p328","gen":7,"parent":"p306"},{"unknown":true,"id":"p329","gen":8,"parent":"p328"},{"unknown":true,"id":"p330","gen":8,"parent":"p328"},{"name":"Абдували","birth":"1924","id":"p331","gen":6,"parent":"p95"},{"name":"Рузмат","birth":"1879","note":"4 марта уйланган","src":"Рузмат(1879) (4 уйланган)","id":"p332","gen":5,"parent":"p13"},{"name":"Хайдар","birth":"19??","wife":"1","src":"Хайдар (1) (19  )","id":"p333","gen":6,"parent":"p332"},{"name":"Усмон","wife":"1","src":"Усмон (1)","id":"p334","gen":6,"parent":"p332","spouseId":"p391"},{"name":"Ирисбой","id":"p335","gen":7,"parent":"p334"},{"name":"Абдуманноп","id":"p336","gen":7,"parent":"p334"},{"name":"Матлюба","id":"p337","gen":7,"parent":"p334"},{"name":"Жандар","birth":"1926","wife":"1","src":"Жандар (1) (1926)","id":"p338","gen":6,"parent":"p332"},{"spouse":"Тухтасин Нусратович","name":"Замира","birth":"1951","src":"Замира (1951)- (Тухтасин Нусратович)","id":"p339","gen":7,"parent":"p338","spouseId":"p436"},{"name":"Лолахон","birth":"1954","id":"p340","gen":7,"parent":"p338"},{"name":"Умар","birth":"1956","id":"p341","gen":7,"parent":"p338"},{"name":"Бибихон","birth":"1958","id":"p342","gen":7,"parent":"p338"},{"name":"Каромат","birth":"1961","id":"p343","gen":7,"parent":"p338"},{"name":"Саломат","birth":"1964","id":"p344","gen":7,"parent":"p338"},{"spouse":"Гулнора","name":"Отажон","birth":"1966","src":"Отажон (1966) - (Гулнора)","id":"p345","gen":7,"parent":"p338"},{"name":"Элнора","id":"p346","gen":8,"parent":"p345"},{"name":"Рузимухаммад","id":"p347","gen":8,"parent":"p345"},{"name":"Улугбек","birth":"1971","id":"p348","gen":7,"parent":"p338"},{"unknown":true,"id":"p349","gen":8,"parent":"p348"},{"unknown":true,"id":"p350","gen":8,"parent":"p348"},{"name":"Дилмира","birth":"1973","id":"p351","gen":7,"parent":"p338"},{"name":"Қиз","unknown":true,"src":"Киз","id":"p352","gen":8,"parent":"p351"},{"name":"Қиз","unknown":true,"src":"Киз","id":"p353","gen":8,"parent":"p351"},{"name":"Шарофат","birth":"1944","wife":"2","src":"Шарофат (2) (1944)","id":"p354","gen":6,"parent":"p332"},{"name":"Журахон","id":"p355","gen":7,"parent":"p354"},{"unknown":true,"id":"p356","gen":7,"parent":"p354"},{"unknown":true,"id":"p357","gen":7,"parent":"p354"},{"unknown":true,"id":"p358","gen":7,"parent":"p354"},{"unknown":true,"id":"p359","gen":7,"parent":"p354"},{"unknown":true,"id":"p360","gen":7,"parent":"p354"},{"unknown":true,"id":"p361","gen":7,"parent":"p354"},{"unknown":true,"id":"p362","gen":7,"parent":"p354"},{"unknown":true,"id":"p363","gen":7,"parent":"p354"},{"name":"Турахон","id":"p364","gen":7,"parent":"p354"},{"name":"Жамол","birth":"1950","wife":"2","src":"Жамол (2) (1950)","id":"p365","gen":6,"parent":"p332"},{"name":"Дилдора","id":"p366","gen":7,"parent":"p365"},{"name":"Юлдуз","id":"p367","gen":7,"parent":"p365"},{"name":"Жахонгир","id":"p368","gen":7,"parent":"p365"},{"name":"Нилуфар","id":"p369","gen":7,"parent":"p365"},{"name":"Хайдар","birth":"1954","wife":"2","src":"Хайдар (2) (1954)","id":"p370","gen":6,"parent":"p332"},{"name":"Зафар","id":"p371","gen":7,"parent":"p370"},{"name":"Хулкар","id":"p372","gen":7,"parent":"p370"},{"name":"Гавхар","id":"p373","gen":7,"parent":"p370"},{"name":"Саидносир","id":"p374","gen":7,"parent":"p370"},{"name":"Шарбон","birth":"1876","id":"p375","gen":5,"parent":"p13"},{"spouse":"Абдурахмон","name":"Рукия","birth":"1903","src":"Рукия (1903) - (Абдурахмон)","id":"p376","gen":6,"parent":"p375","spouseId":"p96"},{"name":"Коракуз","birth":"190?","id":"p377","gen":6,"parent":"p375"},{"name":"Сапия","birth":"19??","id":"p378","gen":6,"parent":"p375"},{"name":"Абдужаббор","id":"p379","gen":6,"parent":"p375"},{"name":"Қиз","unknown":true,"src":"Киз","id":"p380","gen":7,"parent":"p379"},{"name":"Назира","id":"p381","gen":7,"parent":"p379"},{"name":"Абдусаттор","id":"p382","gen":6,"parent":"p375"},{"name":"Абдугаппор","birth":"1948","id":"p383","gen":7,"parent":"p382"},{"name":"Абдумажид","id":"p384","gen":7,"parent":"p382"},{"name":"Хотира","id":"p385","gen":7,"parent":"p382"},{"name":"Бахтиёр","id":"p386","gen":7,"parent":"p382"},{"name":"Хасан","id":"p387","gen":7,"parent":"p382"},{"name":"Қиз","unknown":true,"src":"Киз","id":"p388","gen":7,"parent":"p382"},{"name":"Эътибор","id":"p389","gen":7,"parent":"p382"},{"unknown":true,"id":"p390","gen":7,"parent":"p382"},{"spouse":"Усмон Рузматович","name":"Кундуз","src":"Кундуз - (Усмон Рузматович)","id":"p391","gen":6,"parent":"p375","spouseId":"p334"},{"name":"Жаннат","id":"p392","gen":6,"parent":"p375"},{"unknown":true,"id":"p393","gen":7,"parent":"p392"},{"unknown":true,"id":"p394","gen":7,"parent":"p392"},{"unknown":true,"id":"p395","gen":7,"parent":"p392"},{"unknown":true,"id":"p396","gen":7,"parent":"p392"},{"name":"Азбон","birth":"189?","id":"p397","gen":5,"parent":"p13"},{"name":"Сотиш","id":"p398","gen":6,"parent":"p397"},{"name":"Набот","id":"p399","gen":7,"parent":"p398"},{"name":"Оллоберган","id":"p400","gen":7,"parent":"p398"},{"unknown":true,"id":"p401","gen":7,"parent":"p398"},{"spouse":"Назарбой","name":"Туробика","src":"Туробика - (Назарбой)","id":"p402","gen":4,"parent":"p2"},{"spouse":"Абдурахмон","name":"Иззат","birth":"1882","src":"Иззат 1882 - (Абдурахмон)","id":"p403","gen":5,"parent":"p402"},{"name":"Абдумавлон","id":"p404","gen":6,"parent":"p403"},{"name":"Амина","birth":"1934","id":"p405","gen":7,"parent":"p404"},{"name":"Камила","birth":"1937","id":"p406","gen":7,"parent":"p404"},{"name":"Норхон","birth":"1941","id":"p407","gen":7,"parent":"p404"},{"name":"Унсиной","birth":"1946","id":"p408","gen":7,"parent":"p404"},{"name":"Сапия","birth":"1902","id":"p409","gen":6,"parent":"p403"},{"name":"Рашид","birth":"1930","id":"p410","gen":7,"parent":"p409"},{"name":"Анорхон","birth":"1942","id":"p411","gen":7,"parent":"p409"},{"name":"Азиза","birth":"1924","id":"p412","gen":6,"parent":"p403"},{"name":"Мамадхон","birth":"1947","id":"p413","gen":7,"parent":"p412"},{"name":"Исломжон","birth":"1977","id":"p414","gen":8,"parent":"p413"},{"name":"Илхом","birth":"1981","id":"p415","gen":8,"parent":"p413"},{"name":"Назира","birth":"1958","id":"p416","gen":7,"parent":"p412"},{"name":"Абдулхак","birth":"1927","id":"p417","gen":6,"parent":"p403"},{"name":"Фозилхак","birth":"1955","id":"p418","gen":7,"parent":"p417"},{"name":"Салима","birth":"1960","id":"p419","gen":7,"parent":"p417"},{"name":"Паччахон","birth":"1963","id":"p420","gen":7,"parent":"p417"},{"name":"Рахима","birth":"1967","id":"p421","gen":7,"parent":"p417"},{"name":"Тожи","src":"Тожи - ()","id":"p422","gen":5,"parent":"p402"},{"name":"Бурхон","birth":"1918","id":"p423","gen":6,"parent":"p422"},{"name":"Муборак","birth":"1945","id":"p424","gen":7,"parent":"p423"},{"name":"Мушарраф","birth":"1948","id":"p425","gen":7,"parent":"p423"},{"name":"Мухтабар","birth":"1951","id":"p426","gen":7,"parent":"p423"},{"name":"Улугбек","birth":"1953","id":"p427","gen":7,"parent":"p423"},{"name":"Бахтиёр","birth":"1955","id":"p428","gen":7,"parent":"p423"},{"name":"Анвар","birth":"1957","id":"p429","gen":7,"parent":"p423"},{"name":"Насиба","birth":"1959","id":"p430","gen":7,"parent":"p423"},{"name":"Зокир","birth":"1963","id":"p431","gen":7,"parent":"p423"},{"name":"Шароф","death":"уруш йиллари","note":"Уруш пайтида ҳалок бўлган","src":"Шароф (уруш пайтида улган)","id":"p432","gen":6,"parent":"p422"},{"spouse":"Ирисмат","name":"Угилой","src":"Угилой - (Ирисмат)","id":"p433","gen":5,"parent":"p402"},{"spouse":"Гани","name":"Робия","birth":"1923","src":"Робия (1923) - (Гани)","id":"p434","gen":6,"parent":"p433","spouseId":"p97"},{"name":"Нусрат","birth":"1927","id":"p435","gen":6,"parent":"p433"},{"spouse":"Замира Жандаровна","name":"Тухтасин","birth":"1951","src":"Тухтасин (1951)- (Замира Жандаровна)","id":"p436","gen":7,"parent":"p435","spouseId":"p339"},{"name":"Бахром","id":"p437","gen":8,"parent":"p436"},{"name":"Гулчехра","id":"p438","gen":8,"parent":"p436"},{"name":"Гузал","id":"p439","gen":8,"parent":"p436"},{"name":"Илхом","id":"p440","gen":8,"parent":"p436"},{"name":"Бахтиёр","id":"p441","gen":8,"parent":"p436"},{"name":"Нуринсо","birth":"1963","id":"p442","gen":7,"parent":"p435"},{"name":"Орифжон","id":"p443","gen":8,"parent":"p442"},{"unknown":true,"id":"p444","gen":8,"parent":"p442"},{"unknown":true,"id":"p445","gen":8,"parent":"p442"},{"name":"Тамара","birth":"1965","id":"p446","gen":7,"parent":"p435"},{"unknown":true,"id":"p447","gen":8,"parent":"p446"},{"unknown":true,"id":"p448","gen":8,"parent":"p446"},{"name":"Дили","birth":"1970","id":"p449","gen":7,"parent":"p435"},{"unknown":true,"id":"p450","gen":8,"parent":"p449"},{"unknown":true,"id":"p451","gen":8,"parent":"p449"},{"name":"Аяжон","birth":"1933","id":"p452","gen":6,"parent":"p433"},{"name":"Рахимжон","birth":"1959","id":"p453","gen":7,"parent":"p452"},{"name":"Нигора","birth":"19??","id":"p454","gen":7,"parent":"p452"},{"name":"Гулнора","birth":"1963","id":"p455","gen":7,"parent":"p452"},{"name":"Дилшод","birth":"1965","id":"p456","gen":7,"parent":"p452"},{"name":"Эршод","birth":"1967","id":"p457","gen":7,"parent":"p452"},{"name":"Орифжон","birth":"19??","id":"p458","gen":6,"parent":"p433"},{"name":"Мериш","id":"p459","gen":5,"parent":"p402"},{"name":"Хайрилло","id":"p460","gen":6,"parent":"p459"},{"name":"Матлуба","birth":"1951","id":"p461","gen":7,"parent":"p460"},{"name":"Баходир","birth":"1954","id":"p462","gen":7,"parent":"p460"},{"name":"Рашид","id":"p463","gen":7,"parent":"p460"},{"unknown":true,"id":"p464","gen":7,"parent":"p460"},{"name":"Мажид","id":"p465","gen":7,"parent":"p460"},{"name":"Саид","id":"p466","gen":7,"parent":"p460"},{"name":"Мамаджон","note":"3 марта уйланган","src":"Мамаджон (3 уйланган)","id":"p467","gen":5,"parent":"p402"},{"name":"Хайринсо","wife":"1","src":"Хайринсо (1)","id":"p468","gen":6,"parent":"p467"},{"name":"Марифжон","wife":"2","src":"Марифжон (2)","id":"p469","gen":6,"parent":"p467"},{"name":"Мархамат","wife":"2","src":"Мархамат (2)","id":"p470","gen":6,"parent":"p467"},{"name":"Мархабо","spouse":"Исмоил","note":"тутзор","src":"Мархабо -(Исмоил) (тутзор)","id":"p471","gen":6,"parent":"p467"},{"name":"Дадахон","id":"p472","gen":6,"parent":"p467"},{"name":"Маъфират","id":"p473","gen":6,"parent":"p467"},{"unknown":true,"id":"p474","gen":6,"parent":"p467"},{"name":"Покиза","id":"p475","gen":6,"parent":"p467"},{"name":"Майрам","id":"p476","gen":4,"parent":"p2"},{"name":"Парда","id":"p477","gen":4,"parent":"p2"},{"name":"Абдулхамид","place":"Икон","note":"Иконда","src":"Абдулхамид (Иконда)","id":"p478","gen":5,"parent":"p477"},{"unknown":true,"id":"p479","gen":5,"parent":"p477"}]</script>
+<script>
+if (!window.SHJ_SWAP) {
+const SRC = document.documentElement.outerHTML;
+function showErr(er) { const t = document.getElementById('toast'); if (!t) return; t.textContent = 'Хато: ' + (er && (er.message || er.reason || er) || '?') + ' — бу ёзувни модераторга юборинг'; t.style.display = 'block'; t.style.background = '#b8323a'; clearTimeout(showErr.h); showErr.h = setTimeout(() => t.style.display = 'none', 12000); }
+addEventListener('error', e => showErr(e.error || e.message));
+addEventListener('unhandledrejection', e => showErr(e.reason));
+const META = JSON.parse(document.getElementById('meta').textContent);
+let BASE = JSON.parse(document.getElementById('data').textContent);
+const F = [['name','Исми'],['alias','Бошқа исми / лақаби'],['birth','Туғилган йили'],['death','Вафот этган йили'],['place','Туғилган / яшаган жойи'],['spouse','Турмуш ўртоғи'],['note','Изоҳ']];
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NW = 176, NH = 48, GY = 10, COLW = 236, TOP = 34;
+
+let approved = [], pend = [], isMod = false;
+const vp = $('#vp'), stage = $('#stage');
+const drawer = $('#drawer'), bPanel = $('#bPanel');
+function setPanel(on, keep) {
+  drawer.classList.toggle('closed', !on); bPanel.classList.toggle('on', on); bPanel.setAttribute('aria-expanded', String(on));
+  if (keep) try { localStorage.setItem('shajara-panel', on ? '1' : '0'); } catch (e) {}
+}
+{ let v = null; try { v = localStorage.getItem('shajara-panel'); } catch (e) {} drawer.style.transition = 'none'; setPanel(v ? v === '1' : innerWidth > 900); drawer.offsetHeight; drawer.style.transition = ''; }
+bPanel.onclick = () => setPanel(drawer.classList.contains('closed'), true);
+drawer.addEventListener('transitionend', () => positionPop());
+let P = {}, KIDS = {}, open = new Set(), sel = null, pos = {}, view = {x: 0, y: 0, k: 1};
+const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
+const calm = () => RM.matches;
+const DUR = 440, ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+let drawn = {}, flip = null;
+const linkD = (a, b) => { const x1 = a.x + NW, y1 = a.y + TOP + NH / 2, xm = x1 + (COLW - NW) / 2, y2 = b.y + TOP + NH / 2; return `M${x1} ${y1}H${xm}V${y2}H${b.x}`; };
+
+function rebuild() {
+  P = {}; KIDS = {};
+  for (const p of BASE) P[p.id] = {...p};
+  const hidden = new Set();
+  for (const a of approved.slice().sort((x, y) => (x.at || 0) - (y.at || 0))) {
+    const f = a.fields || {};
+    if (a.type === 'add' && P[a.parent]) {
+      const id = 'n_' + a.id;
+      P[id] = {id, parent: a.parent, gen: P[a.parent].gen + 1, isNew: true};
+      for (const [k] of F) if (f[k]) P[id][k] = String(f[k]);
+    } else if (a.type === 'edit' && P[a.target]) {
+      for (const [k] of F) if (k in f) { if (f[k]) P[a.target][k] = String(f[k]); else delete P[a.target][k]; }
+      if (f.name) P[a.target].unknown = false;
+      P[a.target].isNew = true;
+    } else if (a.type === 'hide' && P[a.target]) hidden.add(a.target);
+  }
+  const gone = id => { let p = P[id]; while (p) { if (hidden.has(p.id)) return true; p = P[p.parent]; } return false; };
+  for (const id of Object.keys(P)) if (gone(id)) delete P[id];
+  for (const p of Object.values(P)) if (p.parent && P[p.parent]) (KIDS[p.parent] = KIDS[p.parent] || []).push(p.id);
+  const gens = Math.max(...Object.values(P).map(p => p.gen));
+  $('#stat').textContent = `Исо авлоди · ${Object.keys(P).length} киши · ${gens} авлод · ${META.date} ҳолати`;
+  render();
+  if (sel && P[sel]) showCard(sel); else if (sel) closeCard();
+}
+
+const dispName = p => p.unknown ? (p.name ? p.name + ' (исми номаълум)' : 'Исми киритилмаган') : p.name;
+const life = p => { const b = p.birth, d = p.death; return b && d ? `${b} – ${d}` : b ? `${b} й.т.` : d ? `вафоти: ${d}` : ''; };
+const kids = id => KIDS[id] || [];
+const vk = id => open.has(id) ? kids(id) : [];
+
+function layout() {
+  pos = {}; let y = 0;
+  const place = id => {
+    const k = vk(id), x = (P[id].gen - 1) * COLW;
+    if (!k.length) { pos[id] = {x, y}; y += NH + GY; return pos[id].y; }
+    const ys = k.map(place);
+    pos[id] = {x, y: ys[0]}; return ys[0];
+  };
+  place('p0');
+}
+
+function render() {
+  if (flip) { cancelAnimationFrame(flip.raf); flip = null; }
+  const prev = drawn, old = {};
+  for (const el of document.querySelectorAll('#nodes .nd:not(.ghost)')) old[el.dataset.id] = el;
+  layout();
+  let maxY = 0, maxG = 1, h = '', l = '';
+  for (const id of Object.keys(pos)) {
+    const p = P[id], q = pos[id], n = kids(id).length, op = open.has(id);
+    maxY = Math.max(maxY, q.y + NH); maxG = Math.max(maxG, p.gen);
+    const sub = [life(p), p.spouse ? '⚭ ' + p.spouse.split(/[ ,(]/)[0] : ''].filter(Boolean).join(' · ');
+    h += `<div class="nd${p.unknown ? ' unk' : ''}${id === 'p0' ? ' root' : ''}${id === sel ? ' sel' : ''}${p.isNew ? ' new' : ''}${op ? ' op' : ''}" data-id="${id}" tabindex="0" role="button" aria-expanded="${op}" style="left:${q.x}px;top:${q.y + TOP}px"><b>${esc(dispName(p))}</b><small>${esc(sub || ' ')}</small><button class="inf${n ? '' : ' solo'}" data-i="${id}" aria-label="Маълумот" title="Маълумот">i</button>${n ? `<i class="ct">${op ? '‹' : n + ' ›'}</i>` : ''}</div>`;
+    for (const c of vk(id)) {
+      l += `<path data-p="${id}" data-c="${c}" d="${linkD(pos[id], pos[c])}"/>`;
+    }
+  }
+  for (let g = 1; g <= maxG; g++) h += `<div class="gl" style="left:${(g - 1) * COLW}px;top:4px">${g}-авлод</div>`;
+  $('#nodes').innerHTML = h;
+  const s = $('#links'); s.setAttribute('width', maxG * COLW); s.setAttribute('height', maxY + TOP); s.innerHTML = l;
+  stage.dataset.w = maxG * COLW; stage.dataset.h = maxY + TOP;
+  drawn = {}; for (const id in pos) drawn[id] = pos[id];
+  morph(prev, old);
+  if (sel && !pos[sel]) { sel = null; hideCard(); }
+  positionPop();
+}
+
+/* ---- smooth branch open / close ---- */
+function morph(prev, old) {
+  if (calm() || !Object.keys(prev).length) return;
+  const nodes = $('#nodes'), svg = $('#links'), items = [], map = {}, NS = 'http://www.w3.org/2000/svg';
+  const near = (id, m) => { let p = P[id] && P[P[id].parent]; while (p) { if (m[p.id]) return m[p.id]; p = P[p.parent]; } return null; };
+  for (const el of nodes.querySelectorAll('.nd')) {
+    const id = el.dataset.id, to = pos[id], from = prev[id] || near(id, prev);
+    if (!to || !from) continue;
+    const fresh = !prev[id];
+    if (!fresh && from.x === to.x && from.y === to.y) continue;
+    items.push(map[id] = {el, id, base: to, from, to, a0: fresh ? 0 : 1, a1: 1});
+  }
+  const ghosts = [];
+  for (const id in old) {
+    if (pos[id] || !prev[id]) continue;
+    const el = old[id], base = {x: parseFloat(el.style.left) || 0, y: (parseFloat(el.style.top) || 0) - TOP};
+    el.classList.add('ghost'); el.removeAttribute('tabindex'); el.setAttribute('aria-hidden', 'true'); el.style.zIndex = '0';
+    nodes.insertBefore(el, nodes.firstChild);
+    items.push(map['g:' + id] = {el, id, base, from: prev[id], to: near(id, pos) || prev[id], a0: 1, a1: 0, ghost: true});
+    ghosts.push(id);
+  }
+  if (!items.length || items.length > 1400) return;
+  const cur = id => map[id] ? map[id].cur : map['g:' + id] ? map['g:' + id].cur : pos[id];
+  const ls = [];
+  for (const el of svg.querySelectorAll('path')) {
+    const p = el.dataset.p, c = el.dataset.c;
+    if (map[p] || map[c]) ls.push({el, p, c, f: map[c] && !map[c].a0 ? 1 : 0});
+  }
+  for (const id of ghosts) {
+    const pa = P[id] && P[id].parent; if (!pa || !(pos[pa] || map['g:' + pa])) continue;
+    const el = document.createElementNS(NS, 'path'); el.setAttribute('class', 'ghost'); svg.insertBefore(el, svg.firstChild);
+    ls.push({el, p: pa, c: id, f: -1});
+  }
+  const t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, Math.max(0, (now - t0) / DUR)), e = ease(t), fa = Math.min(1, t / .6);
+    for (const it of items) {
+      const x = it.from.x + (it.to.x - it.from.x) * e, y = it.from.y + (it.to.y - it.from.y) * e;
+      it.cur = {x, y};
+      it.el.style.transform = `translate(${x - it.base.x}px,${y - it.base.y}px)`;
+      if (it.a0 !== it.a1) it.el.style.opacity = it.a0 + (it.a1 - it.a0) * fa;
+      if (!it.ghost) drawn[it.id] = it.cur;
+    }
+    for (const L of ls) {
+      const a = cur(L.p), b = L.f < 0 ? map['g:' + L.c].cur : cur(L.c); if (!a || !b) continue;
+      L.el.setAttribute('d', linkD(a, b));
+      if (L.f) L.el.style.opacity = .55 * (L.f > 0 ? fa : 1 - fa);
+    }
+    positionPop();
+    if (t < 1) flip.raf = requestAnimationFrame(step);
+    else {
+      for (const it of items) { if (it.ghost) it.el.remove(); else { it.el.style.transform = ''; it.el.style.opacity = ''; drawn[it.id] = it.to; } }
+      for (const L of ls) { if (L.f < 0) L.el.remove(); else L.el.style.opacity = ''; }
+      flip = null;
+    }
+  };
+  flip = {raf: 0};
+  step(t0);
+}
+
+function positionPop() {
+  const c = $('#card'); if (!sel || !c.classList.contains('open')) return;
+  if (innerWidth <= 600) return;
+  const el = document.querySelector(`.nd[data-id="${sel}"]`); if (!el) return;
+  const r = el.getBoundingClientRect(), W = c.offsetWidth, H = c.offsetHeight;
+  let left, top;
+  if (r.left - W - 12 >= 8) { left = r.left - W - 12; top = Math.min(Math.max(10, r.top - 8), innerHeight - H - 10); }
+  else {
+    left = Math.min(Math.max(10, r.left), innerWidth - W - 10); top = r.bottom + 8;
+    if (top + H > innerHeight - 10) top = r.top - H - 8;
+    if (top < 10) top = Math.max(10, Math.min(r.bottom + 8, innerHeight - H - 10));
+  }
+  c.style.left = left + 'px'; c.style.top = top + 'px';
+}
+
+/* ---- pan & zoom ---- */
+const apply = () => { stage.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; positionPop(); };
+let applyRaf = 0, camT = 0;
+const applySoon = () => { if (!applyRaf) applyRaf = requestAnimationFrame(() => { applyRaf = 0; apply(); }); };
+function stopCam() {
+  if (!stage.classList.contains('anim')) return;
+  try { const m = new DOMMatrix(getComputedStyle(stage).transform); if (m.a) { view.x = m.e; view.y = m.f; view.k = m.a; } } catch (e) {}
+  camT++; stage.classList.remove('anim', 'q'); apply();
+}
+function zoomAt(f, cx, cy, smooth) {
+  if (!smooth) stopCam();
+  const k = Math.min(2.2, Math.max(0.12, view.k * f)); f = k / view.k;
+  view.x = cx - (cx - view.x) * f; view.y = cy - (cy - view.y) * f; view.k = k;
+  if (smooth) animate(smooth === 'q'); else applySoon();
+}
+function animate(quick) {
+  if (calm()) { camT++; stage.classList.remove('anim', 'q'); apply(); return; }
+  stage.classList.add('anim'); stage.classList.toggle('q', !!quick); apply();
+  const id = ++camT, end = performance.now() + (quick ? 300 : 620);
+  const tick = () => { if (id !== camT) return; positionPop(); if (performance.now() < end) requestAnimationFrame(tick); else stage.classList.remove('anim', 'q'); };
+  requestAnimationFrame(tick);
+}
+function fit() {
+  const W = +stage.dataset.w, H = +stage.dataset.h, r = vp.getBoundingClientRect();
+  view.k = Math.max(0.12, Math.min(1, (r.width - 40) / W, (r.height - 40) / H));
+  view.x = 20; view.y = 16; animate();
+}
+function home() {
+  const r = vp.getBoundingClientRect(), q = pos.p0 || {x: 0, y: 0};
+  view = {x: Math.round((r.width - NW) / 2 - q.x), y: Math.round((r.height - NH) / 2 - (q.y + TOP)), k: 1}; animate();
+}
+function center(id) {
+  const q = pos[id], r = vp.getBoundingClientRect();
+  if (!q) return;
+  if (view.k < 0.7) view.k = 0.9;
+  const sx = innerWidth > 900 ? 380 : r.width * 0.12;
+  view.x = Math.min(24, sx - q.x * view.k);
+  view.y = Math.min(16, r.height * 0.22 - (q.y + TOP) * view.k); animate();
+}
+const q0 = id => P[id].gen - 1;
+function nudge(id) {
+  const el = document.querySelector(`.nd[data-id="${id}"]`), r = vp.getBoundingClientRect(); if (!el) return;
+  const b = el.getBoundingClientRect();
+  const need = innerWidth > 900 && q0(id) > 0 ? 370 : 0;
+  if (b.left < r.left + need || b.right + COLW * view.k > r.right || b.top < r.top || b.bottom > r.bottom - 60) center(id);
+}
+vp.addEventListener('wheel', e => {
+  e.preventDefault(); const r = vp.getBoundingClientRect(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+  const notch = !e.ctrlKey && (e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50);
+  zoomAt(Math.exp(-Math.max(-300, Math.min(300, dy)) * 0.0015), e.clientX - r.left, e.clientY - r.top, notch ? 'q' : false);
+}, {passive: false});
+const ptrs = new Map(); let moved = 0, pinch = 0;
+vp.addEventListener('pointerdown', e => { stopCam(); if (e.target.closest('.inf')) e.preventDefault(); ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY}); moved = 0; vp.classList.add('drag'); vp.setPointerCapture(e.pointerId); });
+vp.addEventListener('pointermove', e => {
+  const o = ptrs.get(e.pointerId); if (!o) return;
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y);
+    o.x = e.clientX; o.y = e.clientY;
+    const [c, d] = [...ptrs.values()], d1 = Math.hypot(c.x - d.x, c.y - d.y), r = vp.getBoundingClientRect();
+    if (d0) zoomAt(d1 / d0, (c.x + d.x) / 2 - r.left, (c.y + d.y) / 2 - r.top); pinch = 1; moved = 99; return;
+  }
+  view.x += e.clientX - o.x; view.y += e.clientY - o.y; moved += Math.abs(e.clientX - o.x) + Math.abs(e.clientY - o.y);
+  o.x = e.clientX; o.y = e.clientY; applySoon();
+});
+const up = e => { ptrs.delete(e.pointerId); if (!ptrs.size) { vp.classList.remove('drag'); pinch = 0; } };
+vp.addEventListener('pointerup', e => {
+  const hit = moved < 6 && !pinch && document.elementFromPoint(e.clientX, e.clientY); up(e);
+  const ib = hit && hit.closest('.inf'), t = hit && hit.closest('.nd');
+  if (ib) info(ib.dataset.i); else if (t) toggle(t.dataset.id);
+});
+vp.addEventListener('pointercancel', up);
+vp.addEventListener('click', e => { const b = e.target.closest('.inf'); if (b && e.detail === 0) info(b.dataset.i); });
+vp.addEventListener('keydown', e => { if (e.target.closest('.inf')) return; const t = e.target.closest('.nd'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(t.dataset.id); } });
+function collapse(id) { open.delete(id); for (const k of kids(id)) collapse(k); }
+function toggle(id) {
+  if (!kids(id).length) return;
+  const was = open.has(id);
+  if (was) collapse(id); else open.add(id);
+  render();
+  if (!was) { if (FAM.on()) { FAM.k[id] = view.k; focusFamily(id); } else nudge(id); }
+  else { const k0 = FAM.k[id]; for (const x in FAM.k) if (!open.has(x)) delete FAM.k[x]; if (k0 != null) restoreZoom(id, k0); }
+}
+/* closing a branch: smoothly return to the zoom it had before opening, keeping the parent where it is on screen */
+function restoreZoom(id, k0) {
+  const q = pos[id]; if (!q || Math.abs(k0 - view.k) < 0.001) return;
+  const r = vp.getBoundingClientRect();
+  const sx = view.x + q.x * view.k, sy = view.y + (q.y + TOP) * view.k;
+  view.k = k0; view.x = sx - q.x * k0; view.y = sy - (q.y + TOP) * k0;
+  const nx = view.x + q.x * k0, ny = view.y + (q.y + TOP) * k0;
+  if (nx + NW * k0 > r.width - 62) view.x -= nx + NW * k0 - (r.width - 62);
+  if (view.x + q.x * k0 < 10) view.x += 10 - (view.x + q.x * k0);
+  if (ny + NH * k0 > r.height - 14) view.y -= ny + NH * k0 - (r.height - 14);
+  if (view.y + (q.y + TOP) * k0 < 10) view.y += 10 - (view.y + (q.y + TOP) * k0);
+  animate();
+}
+/* phone: after opening, smoothly zoom out so the parent and its children fit on screen */
+const FAM = {on: () => true, kMin: 0.12, k: {}};
+function focusFamily(id) {
+  const ks = vk(id); if (!ks.length || !pos[id]) return;
+  const r = vp.getBoundingClientRect(), L = 10, R = 62, T = 10, B = 14;
+  const x0 = pos[id].x, x1 = pos[ks[0]].x + NW, y0 = pos[id].y + TOP, y1 = Math.max(...ks.map(c => pos[c].y)) + TOP + NH;
+  const aw = r.width - L - R, ah = r.height - T - B;
+  const k = Math.max(Math.min(FAM.kMin, view.k), Math.min(view.k, aw / (x1 - x0), ah / (y1 - y0)));
+  const w = (x1 - x0) * k, h = (y1 - y0) * k;
+  view.k = k;
+  view.x = w <= aw ? L + (aw - w) / 2 - x0 * k : L - x0 * k;
+  view.y = h <= ah ? T + (ah - h) / 2 - y0 * k : T - y0 * k;
+  animate();
+}
+function info(id) {
+  if (sel === id && $('#card').classList.contains('open')) { closeCard(); return; }
+  sel = id; render(); showCard(id);
+}
+$('#bIn').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2, true); };
+$('#bOut').onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(0.8, r.width / 2, r.height / 2, true); };
+$('#bFit').onclick = fit;
+$('#bOpen').onclick = () => { for (const id in KIDS) open.add(id); render(); fit(); };
+$('#bClose').onclick = () => { FAM.k = {}; open = new Set(); sel = null; hideCard(); render(); home(); };
+
+function reveal(id) { let p = P[(P[id] || {}).parent]; while (p) { open.add(p.id); p = P[p.parent]; } }
+function go(id) { if (!P[id]) return; sel = id; reveal(id); if (kids(id).length) open.add(id); render(); showCard(id); center(id); }
+
+/* ---- search ---- */
+const norm = s => String(s || '').toLowerCase().replace(/қ/g, 'к').replace(/ў/g, 'у').replace(/ғ/g, 'г').replace(/ҳ/g, 'х').replace(/ё/g, 'е');
+const lineage = id => { const out = []; let p = P[id]; while (p) { out.unshift(p.id); p = P[p.parent]; } return out; };
+$('#q').addEventListener('input', () => {
+  const q = norm($('#q').value.trim()), res = $('#res');
+  if (q.length < 2) { res.style.display = 'none'; return; }
+  const hits = Object.values(P).filter(p => !p.unknown && (norm(p.name).startsWith(q) || norm(p.alias).startsWith(q) || norm(p.name).includes(q))).slice(0, 14);
+  res.innerHTML = hits.length ? hits.map(p => { const f = P[p.parent]; return `<button data-go="${p.id}">${esc(p.name)} ${p.birth ? '(' + esc(p.birth) + ')' : ''}<small>${f ? esc(f.name) + 'нинг фарзанди · ' : ''}${p.gen}-авлод</small></button>`; }).join('') : '<button disabled>Топилмади</button>';
+  res.style.display = 'block';
+});
+$('#res').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; $('#res').style.display = 'none'; $('#q').value = ''; go(b.dataset.go); });
+document.addEventListener('click', e => { if (!e.target.closest('.srch')) $('#res').style.display = 'none'; const g = e.target.closest('.card [data-go]'); if (g) go(g.dataset.go); });
+
+/* ---- card ---- */
+function showCard(id) {
+  const p = P[id], c = $('#card'), f = P[p.parent], sp = p.spouseId && P[p.spouseId];
+  const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+  const ks = kids(id).map(k => P[k]);
+  c.innerHTML = `<div class="ch"><div class="cht"><span class="gen">${p.gen}-авлод</span><span>${esc(life(p)) || 'йиллари кўрсатилмаган'}</span></div>
+  <h2>${esc(dispName(p))}</h2>${p.alias ? `<p class="al">бошқа исми: ${esc(p.alias)}</p>` : ''}<button class="x" id="cx" aria-label="Ёпиш" title="Ёпиш">×</button></div>
+  <div class="cb"><dl class="kv">${row('Жойи', esc(p.place))}
+  ${row('Отаси / онаси', f ? `<button class="lk" data-go="${f.id}">${esc(dispName(f))}</button>` : '')}
+  ${row('Турмуш ўртоғи', sp ? `<button class="lk" data-go="${sp.id}">${esc(p.spouse || sp.name)}</button>` : esc(p.spouse))}
+  ${row('Онаси', p.wife ? `${esc(p.wife)}-хотинидан` : '')}${row('Изоҳ', esc(p.note))}</dl>
+  ${ks.length ? `<div class="h3">Фарзандлари (${ks.length})</div><div class="chips">${ks.map(k => `<button data-go="${k.id}">${esc(dispName(k))}</button>`).join('')}</div>` : ''}
+  <div class="h3">Насл-насаби</div><div class="path">${lineage(id).map(i => i === id ? `<b>${esc(dispName(P[i]))}</b>` : `<button class="lk" data-go="${i}">${esc(dispName(P[i]))}</button>`).join(' › ')}</div>
+  <div class="acts"><button class="btn" id="aEdit" title="${isMod ? 'Маълумотни таҳрирлаш' : 'Тузатиш таклиф қилиш'}">✎ ${isMod ? 'Таҳрирлаш' : 'Тузатиш'}</button>
+  <button class="btn o" id="aAdd" title="${isMod ? 'Фарзанд қўшиш' : 'Фарзанд қўшишни таклиф қилиш'}">+ Фарзанд қўшиш</button>
+  ${isMod && id !== 'p0' ? '<button class="btn r" id="aHide">Шажарадан олиб ташлаш</button>' : ''}</div>
+  ${p.src ? `<div class="src">Excel'даги асл ёзув: «${esc(p.src)}»</div>` : ''}</div>`;
+  const was = c.classList.contains('open') && c.dataset.pid;
+  clearTimeout(hideCard.h); c.classList.remove('out'); c.classList.add('open'); positionPop();
+  if (was && was !== id && !calm() && c.animate) c.animate([{opacity: .35}, {opacity: 1}], {duration: 220, easing: 'ease-out'});
+  $('#cx').onclick = closeCard;
+  c.dataset.pid = id;
+  if ($('#aHide')) $('#aHide').onclick = () => confirmBox(`«${dispName(p)}» ва унинг барча авлоди умумий базадан ўчирилсинми? (Google жадвалнинг «Версиялар тарихи» орқали қайтариш мумкин.)`, async () => { await save({type: 'hide', target: id, fields: {}}); });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('#aEdit, #aAdd'); if (!b) return;
+  const id = $('#card').dataset.pid; if (!id || !P[id]) return;
+  try { form(b.id === 'aEdit' ? 'edit' : 'add', id); } catch (er) { showErr(er); }
+});
+function hideCard() {
+  const c = $('#card'); if (!c.classList.contains('open')) return;
+  c.classList.remove('open'); if (calm()) return;
+  c.classList.add('out'); clearTimeout(hideCard.h); hideCard.h = setTimeout(() => c.classList.remove('out'), 220);
+}
+function closeCard() { hideCard(); sel = null; render(); }
+addEventListener('resize', positionPop);
+
+/* ---- dialogs ---- */
+const ov = $('#ov'), dlg = $('#dlg');
+function openDlg(html, wide) { dlg.className = 'dlg' + (wide ? ' wide' : ''); dlg.innerHTML = '<button class="x" id="dx" aria-label="Ёпиш">×</button>' + html; clearTimeout(closeDlg.h); ov.classList.remove('out'); ov.classList.add('open'); $('#dx').onclick = closeDlg; }
+function closeDlg() {
+  if (!ov.classList.contains('open')) return;
+  ov.classList.remove('open'); if (calm()) return;
+  ov.classList.add('out'); clearTimeout(closeDlg.h); closeDlg.h = setTimeout(() => ov.classList.remove('out'), 220);
+}
+ov.addEventListener('click', e => { if (e.target === ov) closeDlg(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeDlg(); } });
+function toast(t) {
+  const el = $('#toast'); if (toast.fa) { toast.fa.cancel(); toast.fa = null; }
+  el.textContent = t; el.style.display = 'block'; clearTimeout(toast.h);
+  toast.h = setTimeout(() => {
+    if (calm() || !el.animate) { el.style.display = 'none'; return; }
+    const a = toast.fa = el.animate([{opacity: 1, transform: 'translate(-50%,0)'}, {opacity: 0, transform: 'translate(-50%,10px)'}], {duration: 240, easing: 'ease-in'});
+    a.onfinish = () => { if (toast.fa === a) { el.style.display = 'none'; toast.fa = null; } };
+  }, 3800);
+}
+function confirmBox(text, ok) {
+  openDlg(`<h3>Тасдиқланг</h3><p class="s">${esc(text)}</p><div class="bar"><button class="btn r" id="cy">Ҳа</button><button class="btn o" id="cn">Бекор қилиш</button></div>`);
+  $('#cn').onclick = closeDlg; $('#cy').onclick = async () => { await ok(); closeDlg(); };
+}
+let who = ''; try { who = localStorage.getItem('shajara-who') || ''; } catch (e) {}
+
+function form(type, id) {
+  const p = P[id], ed = type === 'edit';
+  const v = k => ed ? (k === 'name' && p.unknown ? '' : p[k] || '') : '';
+  openDlg(`<h3>${ed ? (isMod ? 'Таҳрирлаш' : 'Тузатиш таклифи') : 'Янги фарзанд'}: ${esc(dispName(p))}</h3>
+  <p class="s">${ed ? 'Ўзгартирмоқчи бўлган қаторларни тузатинг.' : `«${esc(dispName(p))}»нинг фарзандини киритинг.`} ${isMod ? 'Модератор сифатида ўзгариш дарҳол сақланади.' : 'Таклиф аввал модераторга боради ва у тасдиқлагандан кейин шажарада кўринади.'}</p>
+  <form id="fm"><div class="row2">${F.map(([k, l]) => k === 'note' ? '' : `<div class="f"><label for="f_${k}">${l}${k === 'name' && !ed ? ' *' : ''}</label><input id="f_${k}" value="${esc(v(k))}" ${k === 'name' && !ed ? 'required' : ''} ${k === 'birth' || k === 'death' ? 'inputmode="numeric"' : ''}></div>`).join('')}</div>
+  <div class="f"><label for="f_note">Изоҳ</label><textarea id="f_note">${esc(v('note'))}</textarea></div>
+  ${isMod ? '' : `<div class="row2"><div class="f"><label for="f_who">Сизнинг исмингиз *</label><input id="f_who" required value="${esc(who)}"></div><div class="f"><label for="f_tel">Телефон ёки Telegram</label><input id="f_tel"></div></div>`}
+  <div class="bar"><button class="btn" type="submit">${isMod ? 'Сақлаш' : 'Модераторга юбориш'}</button><button class="btn o" type="button" id="fc">Бекор қилиш</button></div></form>`);
+  $('#fc').onclick = closeDlg;
+  $('#fm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fields = {};
+    for (const [k] of F) { const val = $('#f_' + k).value.trim(); if (ed ? val !== (v(k) || '').trim() : val) fields[k] = val; }
+    if (!Object.keys(fields).length) { toast('Ҳеч нарса ўзгармади'); return; }
+    const item = ed ? {type, target: id, fields} : {type, parent: id, fields};
+    if (!isMod) { who = $('#f_who').value.trim(); item.who = who; item.tel = $('#f_tel').value.trim(); try { localStorage.setItem('shajara-who', who); } catch (e2) {} }
+    await save(item);
+  });
+}
+
+const b64e = o => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const b64d = s => JSON.parse(decodeURIComponent(escape(atob(s))));
+const key = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const clean = o => JSON.parse(JSON.stringify(o));
+function describe(it) {
+  const p = P[it.target] || P[it.parent];
+  const nm = p ? dispName(p) : '(топилмади)';
+  if (it.type === 'add') return `Янги фарзанд: ${it.fields?.name || '—'} → ${nm}нинг фарзанди`;
+  if (it.type === 'hide') return `Олиб ташлаш: ${nm}`;
+  return `Тузатиш: ${nm}`;
+}
+
+/* ---- shared base (Google) ---- */
+const LS = {get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} }};
+let API = META.api || LS.get('shajara-api', '');
+let modKey = LS.get('shajara-key', '');
+let APPH = META.app || LS.get('shajara-app-url', '');
+let lastUpd = '', remote = [], localPend = [];
+try { localPend = JSON.parse(LS.get('shajara-localpend', '[]')); } catch (e) {}
+function syncNote(t, bad) { const el = $('#sync'); el.textContent = t; el.style.color = bad ? 'var(--accent)' : 'var(--green)'; el.style.fontWeight = 700; }
+async function call(body) {
+  if (!API) throw new Error('База манзили киритилмаган');
+  const r = body ? await fetch(API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)})
+                 : await fetch(API + (API.includes('?') ? '&' : '?') + 't=' + Date.now());
+  const d = await r.json();
+  if (!d.ok) { const er = new Error(d.error || 'хато'); er.code = d.error; throw er; }
+  return d;
+}
+function fixGen(list) {
+  const by = {}; list.forEach(p => by[p.id] = p);
+  const g = p => { let n = 1, q = p, guard = 0; while (q && q.parent && by[q.parent] && guard++ < 50) { n++; q = by[q.parent]; } return n; };
+  list.forEach(p => p.gen = g(p));
+  return list;
+}
+async function pull(quiet) {
+  if (!API) { syncNote('Офлайн нусха · ' + META.date); return; }
+  if (!quiet) syncNote('Янгиланмоқда…');
+  try {
+    const d = await call();
+    if (d.people && d.people.length) {
+      BASE = fixGen(d.people); lastUpd = d.updated || '';
+      LS.set('shajara-cache', JSON.stringify({people: BASE, updated: lastUpd}));
+      rebuild();
+      syncNote('✓ Умумий база' + (lastUpd ? ' · ' + lastUpd : ''));
+    } else syncNote(isMod ? 'База бўш — кабинетда «Базани тўлдириш»ни босинг' : 'База ҳали тўлдирилмаган', true);
+  } catch (e) { syncNote('Интернет йўқ — сақланган нусха кўрсатилмоқда', true); }
+}
+try { const c = JSON.parse(LS.get('shajara-cache', 'null')); if (c && c.people && c.people.length && API) { BASE = fixGen(c.people); lastUpd = c.updated || ''; } } catch (e) {}
+
+async function save(item) {
+  item.at = Date.now();
+  if (isMod) {
+    try {
+      await call({action: 'apply', key: modKey, op: item.type, target: item.target, parent: item.parent, fields: item.fields});
+      closeDlg(); toast('Сақланди — ҳамма қариндошларда янгиланади'); await pull(true);
+    } catch (e) { if (e.code === 'wrong_key') { logout(); toast('Парол нотўғри — қайта киринг'); } else toast('Сақлаб бўлмади: ' + e.message); }
+    return;
+  }
+  if (API) {
+    try { await call({action: 'suggest', item}); closeDlg(); toast('Раҳмат! Таклифингиз модераторга юборилди.'); return; } catch (e) {}
+  }
+  const code = 'SHJ1:' + b64e(item);
+  openDlg(`<h3>Таклифни модераторга юборинг</h3><p class="s">${API ? 'Ҳозир базага уланиб бўлмади (интернет йўқ).' : 'Бу файлда умумий база манзили йўқ.'} Матнни «Нусхалаш» тугмаси билан нусхалаб, модераторга Telegram'да юборинг.</p>
+  <div class="f"><textarea id="cpy" readonly style="min-height:150px">${esc(describe(item))}\n${esc(Object.entries(item.fields).map(([k, v]) => (F.find(f => f[0] === k) || [k, k])[1] + ': ' + v).join('\n'))}${item.who ? '\nЮборувчи: ' + esc(item.who) : ''}\n\n${code}</textarea></div>
+  <div class="bar"><button class="btn" id="cp">Нусхалаш</button><button class="btn o" id="cc">Ёпиш</button></div>`);
+  $('#cp').onclick = async () => { try { await navigator.clipboard.writeText($('#cpy').value); toast(`Нусхаланди — энди Telegram'га ўтиб юборинг`); } catch (e) { $('#cpy').select(); toast('Матнни белгилаб, нусхаланг'); } };
+}
+
+/* ---- moderator ---- */
+function logout() { isMod = false; modKey = ''; LS.del('shajara-key'); refreshBadges(); if (sel) showCard(sel); }
+function login() {
+  openDlg(`<h3>Модератор кириши</h3><p class="s">Умумий базанинг манзили (Web app URL) ва модератор паролини киритинг. Улар фақат шу браузерда сақланади.</p>
+  <form id="lg"><div class="f"><label for="l_api">Web app URL</label><input id="l_api" value="${esc(API)}" placeholder="https://script.google.com/macros/s/…/exec" required></div>
+  <div class="f"><label for="l_key">Парол</label><input id="l_key" type="password" required></div>
+  <div class="bar"><button class="btn" type="submit">Кириш</button><button class="btn o" type="button" id="cc">Бекор қилиш</button></div></form>`);
+  $('#lg').addEventListener('submit', async e => {
+    e.preventDefault();
+    const a = $('#l_api').value.trim(), k = $('#l_key').value;
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(a)) { toast('Манзил https://script.google.com/… билан бошланиши керак'); return; }
+    const old = API; API = a;
+    try { await call({action: 'check', key: k}); }
+    catch (er) { API = old; toast(er.code === 'wrong_key' ? 'Парол нотўғри (ёки Code.gs да ўзгартирилмаган)' : 'Базага уланиб бўлмади — манзилни текширинг'); return; }
+    modKey = k; isMod = true; LS.set('shajara-key', k); LS.set('shajara-api', a);
+    closeDlg(); refreshBadges(); if (sel) showCard(sel); toast('Модератор сифатида кирдингиз'); await pull(); tab = 'pend'; modPanel();
+  });
+}
+async function loadPend() {
+  if (!isMod) return;
+  try { const d = await call({action: 'list', key: modKey}); remote = d.items || []; }
+  catch (e) { if (e.code === 'wrong_key') logout(); }
+  refreshBadges();
+}
+function allPend() { return remote.concat(localPend).sort((a, b) => String(a.at).localeCompare(String(b.at))); }
+
+function exportFile() {
+  const d = new Date(), date = [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
+  const meta = {v: META.v + 1, date, api: API, app: APPH};
+  const put = (html, id, val) => html.replace(new RegExp('(<script type="application/json" id="' + id + '">)[\\s\\S]*?(<\\/script>)'), (m, a, b) => a + val + b);
+  let html = put(SRC, 'data', JSON.stringify(BASE).replace(/</g, '\\u003c'));
+  html = put(html, 'meta', JSON.stringify(meta));
+  const blob = new Blob(['<!DOCTYPE html>\n' + html], {type: 'text/html'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Shajara.html';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  openDlg(`<h3>Файл сақланди</h3><p class="s">«Shajara.html» «Загрузки / Downloads» папкасига тушди. Ичида умумий базанинг манзили бор — уни оилавий Telegram гуруҳига <b>бир марта</b> юборинг. Кейинги ўзгаришлар ҳаммада ўзи янгиланади.</p><div class="bar"><button class="btn" id="cc">Тушунарли</button></div>`);
+}
+
+async function publishApp() {
+  const put = (html, id, val) => html.replace(new RegExp('(<script type="application/json" id="' + id + '">)[\\s\\S]*?(<\\/script>)'), (m, a, b) => a + val + b);
+  let html = put(SRC, 'data', JSON.stringify(BASE).replace(/</g, '\\u003c'));
+  html = put(html, 'meta', JSON.stringify({v: META.v, date: META.date, api: API, app: APPH}));
+  html = '<!DOCTYPE html>\n' + html.replace(/(<html[^>]*) style="[^"]*"/, '$1');
+  const r = await fetch(APPH, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({action: 'publish', key: modKey, v: SHJ_V, html})});
+  const d = await r.json();
+  if (!d.ok) { const er = new Error(d.error || 'хато'); er.code = d.error; throw er; }
+  return d;
+}
+let tab = 'pend';
+function modPanel() {
+  const P2 = allPend();
+  let body = '';
+  if (tab === 'pend') body = P2.length ? P2.map((x, i) => sgCard(x, i)).join('') : '<div class="msg">Ҳозирча янги таклиф йўқ. Қариндошлар шаклни тўлдирса, таклиф шу ерда пайдо бўлади.</div>';
+  if (tab === 'paste') body = `<p class="s">Қариндош интернетсиз бўлиб, таклифни матн қилиб юборган бўлса («SHJ1:» коди бор), уни шу ерга қўйинг.</p><div class="f"><textarea id="pst" style="min-height:140px"></textarea></div><button class="btn" id="pgo">Навбатга қўшиш</button>`;
+  if (tab === 'set') body = `<div class="msg">База: <b>${esc(API || 'киритилмаган')}</b><br>Охирги ўзгариш: ${esc(lastUpd || '—')}</div>
+    <p class="s"><b>Қариндошларга бериладиган файл.</b> Ичига база манзили ёзилган файлни сақлаб, Telegram гуруҳига бир марта юборинг.</p><button class="btn" id="exp">Қариндошлар учун файлни сақлаш</button>
+    <p class="s" style="margin-top:16px"><b>Базани тўлдириш.</b> Фақат биринчи марта: Excel'дан олинган 480 кишини бўш Google жадвалга ёзади.</p><button class="btn o" id="seed">Базани тўлдириш</button>
+    <p class="s" style="margin-top:16px"><b>Дастур версияси: ${SHJ_V}.</b> Янги версияни ҳамма қариндошларга файл юбормасдан етказиш. Аввал «Янгиланиш манзили»ни (иккинчи Apps Script, AppHost) киритинг.</p>
+    <div class="f"><label for="appu">Янгиланиш манзили (AppHost Web app URL)</label><input id="appu" value="${esc(APPH)}" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    <div class="bar"><button class="btn o" id="appsave">Манзилни сақлаш</button><button class="btn" id="pub">Шу версияни (${SHJ_V}) ҳаммага юбориш</button></div>
+    <p class="s" style="margin-top:16px"><button class="lk" id="moff">Модератор режимидан чиқиш</button></p>`;
+  openDlg(`<h3>Модератор кабинети</h3><p class="s">Таклифни текширинг, керак бўлса тузатинг ва «Тасдиқлаш»ни босинг — ўзгариш дарҳол умумий базага ёзилади ва ҳамма қариндошларда кўринади.</p>
+  <div class="tabs"><button data-tab="pend" class="${tab === 'pend' ? 'on' : ''}">Таклифлар (${P2.length})</button><button data-tab="paste" class="${tab === 'paste' ? 'on' : ''}">Матндан қўшиш</button><button data-tab="set" class="${tab === 'set' ? 'on' : ''}">Созламалар</button></div>${body}`, true);
+  dlg.onclick = async e => {
+    const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; if (tab === 'pend') await loadPend(); modPanel(); return; }
+    const gg = e.target.closest('[data-go]'); if (gg) { closeDlg(); go(gg.dataset.go); return; }
+    if (e.target.id === 'exp') { exportFile(); return; }
+    if (e.target.id === 'appsave' || e.target.id === 'pub') {
+      const u = $('#appu').value.trim();
+      if (u && !/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) { toast('Манзил https://script.google.com/… билан бошланиши керак'); return; }
+      APPH = u; LS.set('shajara-app-url', u);
+      if (e.target.id === 'appsave') { toast(u ? 'Манзил сақланди' : 'Манзил ўчирилди'); return; }
+      if (!u) { toast('Аввал янгиланиш манзилини киритинг'); return; }
+      const b = e.target; b.disabled = true;
+      try { await publishApp(); toast(`Версия ${SHJ_V} юборилди — қариндошлар шажарани очганда янгиланади`); }
+      catch (er) { toast(er.code === 'wrong_key' ? 'AppHost пароли модератор паролига мос эмас' : 'Юбориб бўлмади: ' + er.message); }
+      b.disabled = false; return;
+    }
+    if (e.target.id === 'moff') { logout(); closeDlg(); toast('Модератор режимидан чиқдингиз'); return; }
+    if (e.target.id === 'seed') {
+      e.target.disabled = true;
+      try { const d = await call({action: 'seed', key: modKey, people: JSON.parse(document.getElementById('data').textContent)}); toast(`Базага ${d.count} киши ёзилди`); await pull(); }
+      catch (er) { toast(er.code === 'not_empty' ? 'База аллақачон тўлдирилган' : 'Хато: ' + er.message); }
+      e.target.disabled = false; return;
+    }
+    const a = e.target.closest('[data-ok]'), r = e.target.closest('[data-no]');
+    if (a || r) {
+      const x = P2[+(a || r).dataset[a ? 'ok' : 'no']]; (a || r).disabled = true;
+      try {
+        if (a) {
+          const fields = {}; dlg.querySelectorAll(`[data-f="${a.dataset.ok}"]`).forEach(i => { const v = i.value.trim(); if (x.type === 'add' ? v : (i.dataset.k in (x.fields || {}))) fields[i.dataset.k] = v; });
+          await call({action: 'apply', key: modKey, op: x.type, target: x.target, parent: x.parent, fields, from: x.local ? '' : x.key});
+          toast('Тасдиқланди — ҳаммада янгиланади');
+        } else { if (!x.local) await call({action: 'reject', key: modKey, from: x.key}); toast('Рад этилди'); }
+        if (x.local) { localPend = localPend.filter(y => y.key !== x.key); LS.set('shajara-localpend', JSON.stringify(localPend)); }
+        await loadPend(); await pull(true); modPanel();
+      } catch (er) { toast('Хато: ' + er.message); (a || r).disabled = false; }
+      return;
+    }
+    if (e.target.id === 'pgo') {
+      const codes = [...$('#pst').value.matchAll(/SHJ1:([A-Za-z0-9+/=]+)/g)]; let n = 0;
+      for (const m of codes) { try { const it = b64d(m[1]); if (!localPend.some(y => y.at === it.at && y.who === it.who)) { localPend.push({...it, key: key(), local: true}); n++; } } catch (er) {} }
+      LS.set('shajara-localpend', JSON.stringify(localPend)); tab = 'pend'; refreshBadges(); modPanel(); toast(n ? `Навбатга қўшилди: ${n}` : 'Код топилмади ёки аллақачон қўшилган');
+    }
+  };
+}
+function sgCard(x, i) {
+  const p = P[x.target] || P[x.parent], ed = x.type === 'edit', fl = x.fields || {};
+  const rows = `<table class="cmp"><tr><th>Майдон</th>${ed ? '<th>Ҳозир</th>' : ''}<th>Янги қиймат</th></tr>${F.filter(([k]) => k in fl || !ed).map(([k, l]) => `<tr class="${k in fl ? 'chg' : ''}"><td>${l}</td>${ed ? `<td class="old">${esc((p || {})[k] || '—')}</td>` : ''}<td><input data-f="${i}" data-k="${k}" value="${esc(fl[k] == null ? '' : fl[k])}"></td></tr>`).join('')}</table>`;
+  const when = x.at ? new Date(isNaN(+x.at) ? x.at : +x.at).toLocaleString('uz') : '';
+  return `<div class="sg"><h4>${esc(describe(x))}</h4><div class="meta">${esc(x.who || 'Исм кўрсатилмаган')}${x.tel ? ' · ' + esc(x.tel) : ''} · ${esc(when)}${x.local ? ' · матн орқали' : ''}${p ? ` · <button class="lk" data-go="${p.id}">шажарада кўриш</button>` : ' · одам топилмади'}</div>${rows}<div class="bar"><button class="btn" data-ok="${i}" ${p ? '' : 'disabled'}>Тасдиқлаш</button><button class="btn r" data-no="${i}">Рад этиш</button></div></div>`;
+}
+$('#bMod').onclick = async () => { tab = 'pend'; modPanel(); await loadPend(); if (ov.classList.contains('open')) modPanel(); };
+$('#bSync').onclick = () => { pull(); if (isMod) loadPend(); };
+$('#bHelp').onclick = () => openDlg(`<h3>Шажарадан фойдаланиш</h3>
+  <p class="s"><b>Кўриш.</b> Исмни босинг — фарзандлари ўнг томонда очилади. Яна босинг — ёпилади. «i» белгиси одам ҳақидаги маълумотни очади. Юқоридаги қидирувда исм ёзинг.</p>
+  <p class="s"><b>Тузатиш ёки янги одам.</b> «i» → «Тузатиш таклиф қилиш» ёки «Фарзанд қўшишни таклиф қилиш». Шаклни тўлдириб «Модераторга юбориш»ни босинг — таклиф модераторга боради.</p>
+  <p class="s"><b>Янгиланиш.</b> Интернет бўлса, шажара ҳар очилганда умумий базадан ўзи янгиланади. Юқоридаги ↻ тугмаси ҳозироқ янгилайди.</p>
+  <div class="bar"><button class="btn" id="cc">Тушунарли</button></div>`);
+document.addEventListener('click', e => { if (e.target.id === 'cc') closeDlg(); });
+
+let taps = 0, tapT = 0;
+$('.brand h1').addEventListener('click', () => {
+  const now = Date.now(); taps = now - tapT < 800 ? taps + 1 : 1; tapT = now;
+  if (taps >= 5) { taps = 0; if (isMod) { tab = 'pend'; modPanel(); loadPend(); } else login(); }
+});
+
+function refreshBadges() {
+  $('#modN').textContent = allPend().length; $('#bMod').hidden = !isMod;
+  const n = isMod ? allPend().length : 0; $('#tgN').textContent = n; $('#tgN').hidden = !n;
+}
+
+/* ---- start ---- */
+isMod = !!(modKey && API);
+open = new Set();
+rebuild();
+refreshBadges();
+pull(); loadPend();
+home();
+addEventListener('resize', () => apply());
+setInterval(() => { if (!document.hidden) { pull(true); if (isMod) loadPend(); } }, 180000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(true); });
+}
+</script>
+</body>
+</html>
