@@ -774,7 +774,7 @@ async function save(item) {
   item.dev = DEV;
   if (API) {
     try { await call({action: 'suggest', item}); rememberSent(item); closeDlg(); toast('Раҳмат! Таклифингиз модераторга юборилди. Модератор тасдиқлагач шажарада кўринади.'); return; }
-    catch (e) { if (e.code === 'duplicate') { showDup({mine: !!e.mine}, item); return; } }
+    catch (e) { if (e.code === 'duplicate' || e.code === 'exists') { showDup(e.code === 'exists' ? {inTree: true} : {mine: !!e.mine}, item); return; } }
   }
   rememberSent(item);
   const code = 'SHJ1:' + b64e(item);
